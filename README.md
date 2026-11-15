@@ -20,7 +20,7 @@ The application follows a **Spring Cloud microservices architecture** composed o
 - Independent business microservices
 - Centralized service discovery using Eureka
 - API Gateway as a single entry point
-- Authentication and authorization with Keycloak
+- Authentication and authorization
 - Asynchronous communication using Kafka
 - Resilience mechanisms (Circuit Breaker)
 - Angular frontend
@@ -90,9 +90,8 @@ The application follows a **Spring Cloud microservices architecture** composed o
 
 ## Authentication & Security
 
-The system uses **Keycloak** for authentication and authorization:
+The system uses **JWT** for authentication and authorization:
 
-- OAuth2 / OpenID Connect based authentication
 - Centralized identity and access management
 - Token-based security (JWT)
 - API Gateway validates access tokens
@@ -165,7 +164,6 @@ Monitored metrics include:
 - Spring Boot
 - Spring Cloud (Eureka, Gateway)
 - Spring Security
-- Keycloak
 - Spring Boot Actuator
 - Micrometer
 - Apache Kafka
