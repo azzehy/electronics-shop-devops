@@ -1,0 +1,55 @@
+<nav class="border-b bg-white">
+  <div class="max-w-7xl mx-auto py-2 px-4 sm:px-6 lg:px-8">
+    <div class="flex h-16 items-center justify-between">
+
+      <!-- Logo -->
+      <div class="flex items-center gap-3">
+        <img
+    src="logo.png"
+    alt="ElectroShop logo"
+    class="h-28 w-auto"
+  />
+    
+      </div>
+
+      <!-- Links -->
+      <div class="hidden md:flex items-center gap-8 text-sm font-medium">
+        <a routerLink="/products" class="text-gray-700 hover:text-blue-600 cursor-pointer">Home</a>
+        <a routerLink="/products" class="text-gray-700 hover:text-blue-600 cursor-pointer">Products</a>
+        <a class="text-gray-700 hover:text-blue-600 cursor-pointer">About</a>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-4">
+        <button (click)="goToCart()"
+     class="relative text-gray-700 hover:text-blue-600 cursor-pointer">
+  🛒
+  <span class="absolute -top-2 -right-2 bg-blue-600 text-white text-xs px-1.5 rounded-full">
+    2
+  </span>
+</button>
+
+        @if (auth.user(); as user) {
+          <span class="hidden sm:inline text-sm text-gray-700">Hi, {{ user.nom }}</span>
+          <button (click)="logout()"
+            class="border px-4 py-1.5 rounded-lg text-sm hover:bg-red-100"
+          >
+            Logout
+          </button>
+        } @else {
+          <a routerLink="/login"
+            class="border px-4 py-1.5 rounded-lg text-sm hover:bg-gray-100"
+          >
+            Login
+          </a>
+          <a routerLink="/register"
+            class="bg-purple-800 text-white px-4 py-1.5 rounded-lg text-sm hover:bg-purple-700"
+          >
+            Sign up
+          </a>
+        }
+      </div>
+
+    </div>
+  </div>
+</nav>

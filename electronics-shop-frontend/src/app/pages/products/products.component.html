@@ -1,0 +1,37 @@
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<h2 class="text-2xl font-semibold mb-6">Electronics Products</h2>
+
+<div *ngIf="loading" class="text-gray-500">Loading products...</div>
+<div *ngIf="error" class="text-red-500">{{ error }}</div>
+
+<div
+  *ngIf="!loading && !error"
+  class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+>
+  <div
+    *ngFor="let product of products"
+    class="border rounded-lg p-4 shadow hover:shadow-lg transition"
+  >
+    <img
+      [src]="product.imageUrl || 'https://via.placeholder.com/150'"
+      class="w-full h-40 object-contain mb-4"
+    />
+
+    <h3 class="font-semibold text-lg mb-1">{{ product.libelle }}</h3>
+    <p class="text-sm text-gray-600 mb-2">{{ product.description }}</p>
+
+    <div class="flex items-center justify-between mt-4">
+      <span class="font-bold text-purple-900">
+        {{ product.prix }} MAD
+      </span>
+
+      <button
+        class="bg-purple-800 text-white px-3 py-1 rounded hover:bg-purple-700"
+        (click)="addToCart(product)"
+      >
+        Add
+      </button>
+    </div>
+  </div>
+</div>
+</div>

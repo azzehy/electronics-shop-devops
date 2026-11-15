@@ -1,0 +1,25 @@
+# ---- Secrets: never commit ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- Build output ----
+target/
+!.mvn/wrapper/maven-wrapper.jar
+dist/
+out/
+*.log
+
+# ---- Node / Angular ----
+node_modules/
+.angular/
+
+# ---- IDE / OS ----
+.idea/
+*.iml
+.vscode/*
+!electronics-shop-frontend/.vscode/
+.DS_Store
+Thumbs.db

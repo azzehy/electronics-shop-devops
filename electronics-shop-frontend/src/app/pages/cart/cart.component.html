@@ -1,0 +1,70 @@
+<div class="p-6 max-w-4xl mx-auto">
+
+  <h2 class="text-2xl font-bold mb-6">Your Cart</h2>
+
+  <!-- Empty cart -->
+  <div *ngIf="cartItems.length === 0"
+       class="text-gray-500 text-center">
+    Your cart is empty.
+  </div>
+
+  <!-- Cart items -->
+  <div *ngIf="cartItems.length > 0" class="space-y-4">
+
+    <div
+      *ngFor="let item of cartItems"
+      class="flex items-center justify-between border rounded-lg p-4">
+
+      <div class="flex items-center gap-4">
+        <img
+          [src]="item.product.imageUrl || 'https://via.placeholder.com/80'"
+          class="w-20 h-20 object-cover rounded"
+        />
+
+        <div>
+          <h3 class="font-semibold">{{ item.product.libelle }}</h3>
+          <p class="text-sm text-gray-600">
+            {{ item.product.prix }} MAD × {{ item.quantity }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <span class="font-bold">
+          {{ item.product.prix * item.quantity }} MAD
+        </span>
+
+        <button
+          class="text-red-500 hover:text-red-700"
+          (click)="removeItem(item.product.id)">
+          Remove
+        </button>
+      </div>
+    </div>
+
+    <!-- Total -->
+    <div class="flex justify-between items-center mt-6 border-t pt-4">
+      <span class="text-xl font-bold">Total</span>
+      <span class="text-xl font-bold text-blue-600">
+        {{ getTotal() }} MAD
+      </span>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex justify-between mt-6">
+      <button
+        class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300"
+        (click)="clearCart()">
+        Clear Cart
+      </button>
+
+      <button (click)="goToCheckout()"
+  class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700"
+>
+  Proceed to Checkout
+    </button>
+
+    </div>
+
+  </div>
+</div>

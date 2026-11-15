@@ -1,0 +1,45 @@
+<div class="max-w-xl mx-auto p-6">
+
+  <h2 class="text-2xl font-bold mb-6">Checkout</h2>
+
+  <div *ngIf="error" class="text-red-500 mb-4">
+    {{ error }}
+  </div>
+
+  <form (ngSubmit)="submit()" class="space-y-4">
+
+    <input
+      type="text"
+      placeholder="Nom"
+      [(ngModel)]="nom"
+      name="nom"
+      class="w-full border p-2 rounded"
+    />
+
+    <input
+      type="text"
+      placeholder="Prénom"
+      [(ngModel)]="prenom"
+      name="prenom"
+      class="w-full border p-2 rounded"
+    />
+
+    <input
+      type="email"
+      placeholder="Email"
+      [(ngModel)]="email"
+      name="email"
+      class="w-full border p-2 rounded"
+    />
+
+    <button
+      type="submit"
+      [disabled]="loading"
+      class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 disabled:opacity-50"
+    >
+      {{ loading ? 'Sending...' : 'Place Order' }}
+    </button>
+
+  </form>
+
+</div>

@@ -1,0 +1,10 @@
+# Store text files with LF line endings so scripts work in Linux CI (Jenkins, GitHub Actions, Docker)
+* text=auto eol=lf
+# Windows-only scripts keep CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+# Binary files
+*.jar binary
+*.png binary
+*.jpg binary
+*.ico binary

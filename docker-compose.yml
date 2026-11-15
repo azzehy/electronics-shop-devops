@@ -1,0 +1,9 @@
+# Local infrastructure for the Electronics Shop.
+# Start with:  docker compose up -d
+# (Authentication is handled by our own Auth service, no Keycloak needed.)
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: electronics-kafka
+    ports:
+      - "9092:9092"
