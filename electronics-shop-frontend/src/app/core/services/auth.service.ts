@@ -30,6 +30,8 @@ export class AuthService {
   /** The logged-in user, or null. */
   readonly user = this._user.asReadonly();
   readonly isLoggedIn = computed(() => this._user() !== null);
+  /** Only used to show/hide admin UI. The real protection is on the Gateway. */
+  readonly isAdmin = computed(() => this._user()?.role === 'ADMIN');
 
   constructor(private http: HttpClient, private router: Router) {
     // drop a token that has already expired
