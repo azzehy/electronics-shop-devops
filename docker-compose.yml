@@ -1,9 +1,247 @@
-# Local infrastructure for the Electronics Shop.
-# Start with:  docker compose up -d
-# (Authentication is handled by our own Auth service, no Keycloak needed.)
+# Electronics Shop - full stack in Docker
+#
+#   Everything:            docker compose up -d --build
+#   Only Kafka (IntelliJ): docker compose up -d kafka
+#   Stop:                  docker compose down        (add -v to also delete the data)
+#
+# Secrets come from the .env file next to this file (see .env.example).
+# Open the shop at http://localhost:4200, Eureka at http://localhost:8761
+
+# ---------- Shared settings (YAML anchors, reused below with <<: ) ----------
+x-spring-service: &spring-service
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits:
+        memory: 512m
+  depends_on: &depends-on-eureka
+    eureka:
+      condition: service_healthy
+
+x-spring-env: &spring-env
+  EUREKA_URL: http://eureka:8761/eureka
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+
+x-mysql-env: &mysql-env
+  SPRING_DATASOURCE_USERNAME: root
+  SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-shop-root-pw}
+
+# Spring Boot answers on /actuator/health once it is fully started
+x-healthcheck: &spring-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 40s
+
 services:
+  # ================= Infrastructure =================
+  mysql:
+    image: mysql:8.4
+    container_name: shop-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-shop-root-pw}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongo:
+    image: mongo:7
+    container_name: shop-mongo
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   kafka:
     image: apache/kafka:3.8.0
     container_name: electronics-kafka
+    restart: unless-stopped
     ports:
-      - "9092:9092"
+      - "9092:9092"            # for services started from IntelliJ
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 2 listeners: "kafka:29092" for containers, "localhost:9092" for your PC
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # ================= Spring Boot services =================
+  eureka:
+    build: ./Eureka-Server
+    image: electronics-shop/eureka:local
+    container_name: shop-eureka
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    ports:
+      - "8761:8761"            # Eureka dashboard
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8761/actuator/health"]
+
+  auth:
+    <<: *spring-service
+    build: ./Auth
+    image: electronics-shop/auth:local
+    container_name: shop-auth
+    environment:
+      <<: [*spring-env, *mysql-env]
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/authDB?createDatabaseIfNotExist=true
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is missing in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Admin}
+    depends_on:
+      <<: *depends-on-eureka
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8095/actuator/health"]
+
+  produit:
+    <<: *spring-service
+    build: ./Produit
+    image: electronics-shop/produit:local
+    container_name: shop-produit
+    environment:
+      <<: *spring-env
+      SPRING_DATA_MONGODB_HOST: mongo
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+    depends_on:
+      <<: *depends-on-eureka
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8090/actuator/health"]
+
+  catalogue:
+    <<: *spring-service
+    build: ./Catalogue
+    image: electronics-shop/catalogue:local
+    container_name: shop-catalogue
+    environment:
+      <<: [*spring-env, *mysql-env]
+      SERVER_PORT: 8082        # in IntelliJ it uses a random port (0); a fixed one is easier in Docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/catalogueDB?createDatabaseIfNotExist=true
+    depends_on:
+      <<: *depends-on-eureka
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
+
+  commande:
+    <<: *spring-service
+    build: ./Commande
+    image: electronics-shop/commande:local
+    container_name: shop-commande
+    environment:
+      <<: [*spring-env, *mysql-env]
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/service-commande?createDatabaseIfNotExist=true
+    depends_on:
+      <<: *depends-on-eureka
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+
+  client:
+    <<: *spring-service
+    build: ./Client
+    image: electronics-shop/client:local
+    container_name: shop-client
+    environment:
+      <<: *spring-env
+    depends_on:
+      <<: *depends-on-eureka
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8088/actuator/health"]
+
+  notification:
+    <<: *spring-service
+    build: ./Notification
+    image: electronics-shop/notification:local
+    container_name: shop-notification
+    environment:
+      <<: *spring-env
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    depends_on:
+      <<: *depends-on-eureka
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:9081/actuator/health"]
+
+  gateway:
+    <<: *spring-service
+    build: ./GateWay
+    image: electronics-shop/gateway:local
+    container_name: shop-gateway
+    ports:
+      - "8888:8888"            # the ONLY backend port the browser talks to
+    environment:
+      <<: *spring-env
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is missing in .env}
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8888/actuator/health"]
+
+  # ================= Frontend =================
+  frontend:
+    build: ./electronics-shop-frontend
+    image: electronics-shop/frontend:local
+    container_name: shop-frontend
+    restart: unless-stopped
+    ports:
+      - "4200:8080"            # open http://localhost:4200
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mysql-data:
+  mongo-data:
