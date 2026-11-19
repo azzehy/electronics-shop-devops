@@ -1,0 +1,91 @@
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <div class="flex items-center justify-between mb-6">
+    <h2 class="text-2xl font-semibold">Manage products</h2>
+    <span class="text-xs font-medium bg-purple-100 text-purple-800 px-2 py-1 rounded">Admin</span>
+  </div>
+
+  <p *ngIf="message" class="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2">{{ message }}</p>
+  <p *ngIf="error" class="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">{{ error }}</p>
+
+  <!-- Add product -->
+  <form (ngSubmit)="create(fileInput)" class="border rounded-lg shadow-sm p-6 mb-8 bg-white">
+    <h3 class="font-semibold mb-4">Add a product</h3>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label for="libelle" class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+        <input id="libelle" name="libelle" [(ngModel)]="form.libelle"
+               class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-600" />
+      </div>
+      <div>
+        <label for="prix" class="block text-sm font-medium text-gray-700 mb-1">Price (MAD)</label>
+        <input id="prix" name="prix" type="number" min="0" step="0.01" [(ngModel)]="form.prix"
+               class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-600" />
+      </div>
+      <div class="md:col-span-2">
+        <label for="description" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+        <textarea id="description" name="description" rows="2" [(ngModel)]="form.description"
+                  class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-600"></textarea>
+      </div>
+      <div class="md:col-span-2">
+        <label for="image" class="block text-sm font-medium text-gray-700 mb-1">Image (optional, uploaded to Cloudinary)</label>
+        <input #fileInput id="image" name="image" type="file" accept="image/*" (change)="onFileSelected($event)"
+               class="block w-full text-sm text-gray-700 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:bg-purple-50 file:text-purple-800" />
+      </div>
+    </div>
+    <button type="submit" [disabled]="saving"
+            class="mt-4 bg-purple-800 text-white px-4 py-2 rounded hover:bg-purple-700 disabled:opacity-60">
+      {{ saving ? 'Adding...' : 'Add product' }}
+    </button>
+  </form>
+
+  <!-- Product list -->
+  <div *ngIf="loading" class="text-gray-500">Loading products...</div>
+
+  <div *ngIf="!loading" class="border rounded-lg overflow-x-auto bg-white">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50 text-left text-gray-600">
+        <tr>
+          <th class="px-4 py-3">Image</th>
+          <th class="px-4 py-3">Name</th>
+          <th class="px-4 py-3">Description</th>
+          <th class="px-4 py-3 text-right">Price (MAD)</th>
+          <th class="px-4 py-3 text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="products.length === 0">
+          <td colspan="5" class="px-4 py-6 text-center text-gray-500">No products yet. Add the first one above.</td>
+        </tr>
+
+        <tr *ngFor="let p of products" class="border-t align-top">
+          <td class="px-4 py-3">
+            <img *ngIf="p.imageUrl" [src]="p.imageUrl" alt="" class="h-12 w-12 object-contain" />
+            <span *ngIf="!p.imageUrl" class="text-gray-400">-</span>
+          </td>
+
+          <!-- View mode -->
+          <ng-container *ngIf="editingId !== p.id">
+            <td class="px-4 py-3 font-medium">{{ p.libelle }}</td>
+            <td class="px-4 py-3 text-gray-600">{{ p.description }}</td>
+            <td class="px-4 py-3 text-right">{{ p.prix }}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button (click)="startEdit(p)" class="border px-3 py-1 rounded hover:bg-gray-100">Edit</button>
+              <button (click)="remove(p)" class="ml-2 border border-red-200 text-red-700 px-3 py-1 rounded hover:bg-red-50">Delete</button>
+            </td>
+          </ng-container>
+
+          <!-- Edit mode -->
+          <ng-container *ngIf="editingId === p.id">
+            <td class="px-4 py-3"><input name="e-libelle" [(ngModel)]="draft.libelle" class="w-full border rounded px-2 py-1" /></td>
+            <td class="px-4 py-3"><input name="e-description" [(ngModel)]="draft.description" class="w-full border rounded px-2 py-1" /></td>
+            <td class="px-4 py-3 text-right"><input name="e-prix" type="number" min="0" step="0.01" [(ngModel)]="draft.prix" class="w-28 border rounded px-2 py-1 text-right" /></td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button (click)="saveEdit(p)" class="bg-purple-800 text-white px-3 py-1 rounded hover:bg-purple-700">Save</button>
+              <button (click)="cancelEdit()" class="ml-2 border px-3 py-1 rounded hover:bg-gray-100">Cancel</button>
+            </td>
+          </ng-container>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
