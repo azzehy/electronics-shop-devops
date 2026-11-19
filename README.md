@@ -141,7 +141,7 @@ Monitored metrics include:
 
 - Developed using **Angular**
 - Communicates exclusively through the API Gateway
-- Secured using Keycloak authentication
+- Secured with JWT authentication (login / register pages, Auth service)
 - Displays:
   - Product catalogue
   - Product details with images
@@ -182,20 +182,35 @@ Monitored metrics include:
 
 ---
 
-## How to Run the Project (High-Level)
+## How to Run the Project
 
-1. Start Keycloak
-2. Start Eureka Server
-3. Start Kafka
-4. Start backend microservices:
-   - Produit
-   - Client
-   - Catalogue
-   - Commande
-   - Notification
-5. Start API Gateway
-6. Start Prometheus and Grafana (Docker)
-7. Run the Angular frontend
+### Option 1: everything in Docker (one command)
+
+Requirements: Docker Desktop.
+
+```bash
+cp .env.example .env        # then fill in your own values
+docker compose up -d --build
+```
+
+| What | URL |
+|---|---|
+| Shop (Angular) | http://localhost:4200 |
+| API Gateway | http://localhost:8888 |
+| Eureka dashboard | http://localhost:8761 |
+
+`docker compose ps` shows the health of every container; `docker compose down` stops everything (`-v` also deletes the databases).
+
+Only the frontend, the gateway, Eureka and Kafka are published on your machine. MySQL, MongoDB and the business services are reachable only inside the Docker network.
+
+### Option 2: run the services from IntelliJ (development)
+
+1. Start Kafka only: `docker compose up -d kafka`
+2. Start MySQL (port 3306) and MongoDB (port 27017) locally
+3. Start, in order: Eureka-Server → Auth, Produit, Client, Catalogue, Commande, Notification → GateWay
+4. Frontend: `cd electronics-shop-frontend && npm install && npm start`
+
+Secrets are read from the `.env` file at the project root in both modes.
 
 ---
 
