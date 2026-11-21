@@ -25,7 +25,10 @@ jobs:
   changes:
     name: Detect changed services
     runs-on: ubuntu-latest
+    # Job-level permissions REPLACE the workflow-level ones, so contents: read must be repeated here
+    # (without it the token cannot read a private repo -> "Repository not found")
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       backend: ${{ steps.lists.outputs.backend }}
