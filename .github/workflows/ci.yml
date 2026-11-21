@@ -1,0 +1,139 @@
+# Continuous Integration: fast checks on every push and pull request.
+# Builds and tests only the services that changed, scans for leaked secrets,
+# and builds the Angular frontend. (Image build + push + deploy is Jenkins' job.)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+
+# A newer push to the same branch cancels the run that is still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------
+  # 1. Find out which services changed, so we only test those
+  # ---------------------------------------------------------------
+  changes:
+    name: Detect changed services
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.lists.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # A change to the workflow itself re-tests everything
+          filters: |
+            Auth:          ['Auth/**', '.github/workflows/ci.yml']
+            Catalogue:     ['Catalogue/**', '.github/workflows/ci.yml']
+            Client:        ['Client/**', '.github/workflows/ci.yml']
+            Commande:      ['Commande/**', '.github/workflows/ci.yml']
+            Eureka-Server: ['Eureka-Server/**', '.github/workflows/ci.yml']
+            GateWay:       ['GateWay/**', '.github/workflows/ci.yml']
+            Notification:  ['Notification/**', '.github/workflows/ci.yml']
+            Produit:       ['Produit/**', '.github/workflows/ci.yml']
+            frontend:      ['electronics-shop-frontend/**', '.github/workflows/ci.yml']
+
+      # "changes" is a JSON list like ["Auth","frontend"]; keep only the Java services
+      - name: Build the list of backend services to test
+        id: lists
+        run: echo "backend=$(echo '${{ steps.filter.outputs.changes }}' | jq -c 'map(select(. != "frontend"))')" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------
+  # 2. Build + test each changed Spring Boot service, in parallel
+  # ---------------------------------------------------------------
+  backend:
+    name: Test ${{ matrix.service }}
+    needs: changes
+    # fromJSON turns the list from step 1 into one job per service
+    if: ${{ needs.changes.outputs.backend != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false          # one failing service does not cancel the others
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.backend) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven          # reuses downloaded dependencies between runs
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
+
+      # Unit + integration tests. Testcontainers starts MySQL/MongoDB in Docker,
+      # which is already installed on GitHub's Ubuntu runners.
+      - name: Build and test
+        run: mvn -B verify
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ matrix.service }}
+          path: ${{ matrix.service }}/target/surefire-reports/
+          retention-days: 7
+
+  # ---------------------------------------------------------------
+  # 3. Build the Angular frontend
+  # ---------------------------------------------------------------
+  frontend:
+    name: Build frontend
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: electronics-shop-frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: electronics-shop-frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Production build
+        run: npx ng build --configuration production
+
+  # ---------------------------------------------------------------
+  # 4. Look for passwords / API keys committed by mistake (always runs)
+  # ---------------------------------------------------------------
+  secrets-scan:
+    name: Scan for leaked secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # full history: a secret deleted later is still leaked
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
