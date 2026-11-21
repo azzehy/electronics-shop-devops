@@ -1,5 +1,7 @@
 # Electronics Shop – Microservices Architecture
 
+[![CI](https://github.com/azzehy/electronics-shop-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/azzehy/electronics-shop-devops/actions/workflows/ci.yml)
+
 ## Project Overview
 
 This project is an **electronics e-commerce platform** (phones, PCs, accessories, etc.) implemented using a **microservices architecture** based on **Spring Boot** and an **Angular frontend**.
