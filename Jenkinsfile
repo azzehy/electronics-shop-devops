@@ -20,6 +20,12 @@ pipeline {
         pollSCM('H/5 * * * *')
     }
 
+    // "Build with Parameters" in Jenkins. Automatic (polled) builds use the default value: false.
+    parameters {
+        booleanParam(name: 'BUILD_ALL', defaultValue: false,
+                     description: 'Rebuild, scan and push ALL services, even unchanged ones (e.g. to pick up base image security patches)')
+    }
+
     environment {
         SONAR_PLUGIN = 'org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382'
         JACOCO       = 'org.jacoco:jacoco-maven-plugin:0.8.16'
@@ -33,10 +39,11 @@ pipeline {
                 script {
                     env.TAG = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
 
-                    // Compare with the last successful build; first build (or pipeline change) = everything
+                    // Compare with the last successful build; everything is rebuilt when BUILD_ALL is ticked,
+                    // on the first build, or when the pipeline itself changed
                     def base = env.GIT_PREVIOUS_SUCCESSFUL_COMMIT
                     def changed = base ? sh(script: "git diff --name-only ${base} HEAD", returnStdout: true).trim() : ''
-                    boolean everything = !base || changed.contains('Jenkinsfile') || changed.contains('jenkins/')
+                    boolean everything = params.BUILD_ALL || !base || changed.contains('Jenkinsfile') || changed.contains('jenkins/')
 
                     def backend = []
                     for (svc in backendServices()) {
