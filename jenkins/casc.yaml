@@ -1,0 +1,74 @@
+# Jenkins Configuration as Code (JCasC).
+# Everything you would normally click in the Jenkins UI is declared here.
+# ${VAR} values come from environment variables (root .env file, passed by docker-compose.jenkins.yml).
+
+jenkins:
+  systemMessage: "Electronics Shop delivery pipeline. Configured as code: edit jenkins/casc.yaml, not the UI."
+  numExecutors: 2
+  mode: NORMAL
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          name: Admin
+          password: ${JENKINS_ADMIN_PASSWORD}
+
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+  # Global environment variables available to every pipeline
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: REGISTRY
+            value: ${REGISTRY:-ghcr.io/azzehy}
+          - key: PUSH_IMAGES
+            value: ${PUSH_IMAGES:-false}
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: sonar-token
+              description: SonarQube analysis token
+              secret: ${SONAR_TOKEN:-not-set}
+          - usernamePassword:
+              scope: GLOBAL
+              id: ghcr
+              description: GitHub Container Registry (push images)
+              username: ${GHCR_USER:-not-set}
+              password: ${GHCR_TOKEN:-not-set}
+
+unclassified:
+  location:
+    url: http://localhost:8080/
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: sonarqube
+        serverUrl: http://sonarqube:9000
+        credentialsId: sonar-token
+
+# The pipeline job itself, created with Job DSL. Its steps live in the Jenkinsfile at the repo root.
+jobs:
+  - script: >
+      pipelineJob('electronics-shop') {
+        description('Delivery pipeline for main: tests, SonarQube quality gate, Docker images, Trivy scan, push to GHCR')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('${GIT_REPO_URL:-https://github.com/azzehy/electronics-shop-devops.git}') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
