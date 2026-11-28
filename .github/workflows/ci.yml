@@ -140,3 +140,24 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------
+  # 5. One summary check for branch protection.
+  #    The jobs above are dynamic ("Test Auth" only exists if Auth changed),
+  #    so GitHub cannot require them by name. It requires this one instead.
+  # ---------------------------------------------------------------
+  ci-result:
+    name: CI result
+    if: always()                # run even when some jobs failed or were skipped
+    needs: [changes, backend, frontend, secrets-scan]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed or was cancelled
+        # "skipped" is fine (nothing changed there); "failure" or "cancelled" is not
+        run: |
+          echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "At least one CI job failed."
+            exit 1
+          fi
+          echo "All CI jobs passed or were not needed."
