@@ -179,6 +179,7 @@ The architecture implements several resilience patterns:
 ### Infrastructure & DevOps
 - Docker (multi-stage images, non-root), Docker Compose
 - GitHub Actions, Dependabot
+- Jenkins (Configuration as Code, Job DSL), SonarQube, JaCoCo, Trivy
 - Testcontainers (MySQL, MongoDB), JUnit 5
 - Gitleaks (secret scanning)
 - Cloudinary (image storage)
@@ -196,17 +197,36 @@ Runs on every push and pull request to `main`:
 4. **Scan** the full Git history for leaked secrets (**Gitleaks**)
 5. **CI result**: one summary check, required by branch protection before merging
 
+### Delivery pipeline (Jenkins)
+Runs on `main` ([Jenkinsfile](Jenkinsfile)); Jenkins itself is configured as code ([jenkins/casc.yaml](jenkins/casc.yaml)):
+
+1. **Detect changes** since the last successful build: only changed services go through the pipeline
+2. **Test** with JaCoCo coverage, two parallel lanes
+3. **SonarQube** analysis per service + **quality gate** (the build stops if it fails)
+4. **Build** the Docker images, tagged with the commit SHA
+5. **Trivy** scan: any fixable CRITICAL vulnerability fails the build (accepted risks are documented with an expiry date in [.trivyignore.yaml](.trivyignore.yaml))
+6. **Push** to GitHub Container Registry, only if every previous check passed
+
+Run the tooling locally:
+```bash
+docker compose -f docker-compose.jenkins.yml up -d --build   # Jenkins :8080, SonarQube :9000
+bash jenkins/sonar-setup.sh                                   # one-time SonarQube setup (gate, webhook, token)
+docker compose -f docker-compose.jenkins.yml up -d jenkins    # reload Jenkins with the token
+```
+
 ### Security practices
 - Secrets live in a git-ignored `.env` (template: `.env.example`), never in code or images
 - Containers run as non-root; only the frontend, gateway, Eureka and Kafka are published
 - Role-based access enforced at the gateway, covered by automated tests (forged / expired tokens, user vs admin)
 - Least-privilege CI token (`contents: read`)
+- Images scanned by Trivy before publishing; dependencies kept on patched versions (security overrides documented in each `pom.xml`)
 
 ### DevOps roadmap
 - [x] **Phase 0**: Git repository, secrets moved to `.env`, health endpoints
 - [x] **Phase 1**: Dockerized services + full-stack Docker Compose
 - [x] **Phase 2a**: CI with GitHub Actions, Testcontainers tests, Gitleaks, Dependabot
-- [ ] **Phase 2b**: Jenkins delivery pipeline (SonarQube quality gate, image build, Trivy scan, push to registry)
+- [x] **Phase 2b**: Jenkins delivery pipeline (JCasC, SonarQube quality gate, image build, Trivy scan, push to registry)
+- [ ] **Next**: migrate the remaining services from Spring Boot 3.5 to Spring Boot 4 (removes the accepted Trivy risks)
 - [ ] **Phase 3**: Kubernetes + Helm
 - [ ] **Phase 4**: GitOps with Argo CD
 - [ ] **Phase 5**: Observability (Prometheus, Grafana, Loki, alerting)

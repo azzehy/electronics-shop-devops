@@ -1,0 +1,93 @@
+# CI/CD tooling: Jenkins + SonarQube (+ its PostgreSQL database).
+# Separate from docker-compose.yml so the shop and the tooling can run independently.
+#
+#   Start:  docker compose -f docker-compose.jenkins.yml up -d --build
+#   Stop:   docker compose -f docker-compose.jenkins.yml down
+#
+#   Jenkins   -> http://localhost:8080  (user: admin, password: JENKINS_ADMIN_PASSWORD in .env)
+#   SonarQube -> http://localhost:9000  (user: admin, password: SONAR_ADMIN_PASSWORD in .env)
+name: electronics-cicd
+
+services:
+  jenkins:
+    build: ./jenkins
+    image: electronics-shop/jenkins:local
+    container_name: cicd-jenkins
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    # Jenkins uses the HOST's Docker through its socket (to run Testcontainers, build and scan images).
+    # The socket belongs to root:root (mode 660), so the jenkins user joins group 0 to use it.
+    # Trade-off: access to the Docker socket = root on the host. Fine on a personal machine;
+    # in a company you would use separate build agents, rootless Docker or Kaniko instead.
+    group_add:
+      - "0"
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./jenkins/casc.yaml:/var/jenkins_conf/casc.yaml:ro
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?JENKINS_ADMIN_PASSWORD is missing in .env}
+      SONAR_TOKEN: ${SONAR_TOKEN:-not-set}
+      GHCR_USER: ${GHCR_USER:-not-set}
+      GHCR_TOKEN: ${GHCR_TOKEN:-not-set}
+      PUSH_IMAGES: ${PUSH_IMAGES:-false}
+      REGISTRY: ${REGISTRY:-ghcr.io/azzehy}
+      # Testcontainers runs inside this container but starts its databases next to it on the host:
+      # reach them through the host's published ports
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      sonarqube:
+        condition: service_healthy
+
+  sonarqube:
+    image: sonarqube:26.11.0.134175-community
+    container_name: cicd-sonarqube
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:-sonar}
+      # SonarQube embeds Elasticsearch, which normally requires vm.max_map_count=262144 on the host.
+      # Disabling the bootstrap checks avoids changing kernel settings; fine for a local setup.
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+      - sonarqube-logs:/opt/sonarqube/logs
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9000/api/system/status 2>/dev/null | grep -q '\"status\":\"UP\"' || curl -fs http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  sonar-db:
+    image: postgres:16
+    container_name: cicd-sonar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:-sonar}
+      POSTGRES_DB: sonar
+    volumes:
+      - sonar-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  jenkins-home:
+  sonarqube-data:
+  sonarqube-extensions:
+  sonarqube-logs:
+  sonar-db-data:

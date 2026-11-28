@@ -1,0 +1,23 @@
+# Jenkins plugins installed into the image (latest compatible versions are resolved at build time)
+
+# JCasC: configure Jenkins from casc.yaml
+configuration-as-code
+# create the pipeline job from code (used by casc.yaml)
+job-dsl
+# Pipeline (Jenkinsfile) support
+workflow-aggregator
+# clone the repository
+git
+# modern and classic views of the pipeline stages
+pipeline-graph-view
+pipeline-stage-view
+# inject secrets into steps (withCredentials)
+credentials-binding
+# SonarQube integration (withSonarQubeEnv, waitForQualityGate)
+sonar
+# publish test results
+junit
+# timestamps in the console log
+timestamper
+# clean the workspace after a build
+ws-cleanup
