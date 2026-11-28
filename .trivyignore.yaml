@@ -1,0 +1,20 @@
+# Vulnerabilities temporarily accepted in the Trivy scan (Jenkins "Trivy scan" stage).
+#
+# Rule: only ignore a vulnerability when there is NO fixed version we can use yet,
+# always explain why, and always set an expiry date. After "expired_at" the
+# vulnerability fails the pipeline again, so the decision must be reviewed.
+
+vulnerabilities:
+  # Spring Framework 6.2.x (used by Spring Boot 3.5). The fixes exist only in Spring Framework 7.0.9+,
+  # i.e. Spring Boot 4. Open-source support for Spring Boot 3.5 has ended, so no 6.2.x fix will be published.
+  # Plan: migrate the services from Spring Boot 3.5 to Spring Boot 4 (Notification already runs on 4.0).
+  # Mitigation meanwhile: services are not exposed directly; all traffic goes through the gateway (JWT, roles).
+  - id: CVE-2026-47884
+    statement: "spring-webmvc 6.2.x: fix only in Spring 7 (Spring Boot 4). Accepted until the Spring Boot 4 migration."
+    expired_at: 2027-01-31
+  - id: CVE-2026-47890
+    statement: "spring-webmvc/webflux 6.2.x: fix only in Spring 7 (Spring Boot 4). Accepted until the Spring Boot 4 migration."
+    expired_at: 2027-01-31
+  - id: CVE-2026-47892
+    statement: "spring-webflux 6.2.x: fix only in Spring 7 (Spring Boot 4). Accepted until the Spring Boot 4 migration."
+    expired_at: 2027-01-31
