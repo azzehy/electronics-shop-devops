@@ -9,9 +9,12 @@ This project is an **electronics e-commerce platform** (phones, PCs, accessories
 The system is designed to be **scalable, resilient, secure, and observable**, integrating service discovery, API gateway, JWT authentication, asynchronous messaging and circuit breakers. It is built, tested and delivered with a **DevOps pipeline** (Docker, GitHub Actions, Testcontainers; see [DevOps](#devops) and the [roadmap](#devops-roadmap)).
 
 <p align="center">
-  <img width="300" height="300" alt="Image" src="https://github.com/user-attachments/assets/3f5e3dc7-f5f7-4615-9d70-fb3dc93e1849" />
+  <img
+    width="100%"
+    alt="CI/CD Test Automation"
+    src="./assets/ci-cd-test-automation.png"
+  />
 </p>
-
 
 ---
 
