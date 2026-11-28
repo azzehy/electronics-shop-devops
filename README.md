@@ -6,7 +6,7 @@
 
 This project is an **electronics e-commerce platform** (phones, PCs, accessories, etc.) implemented using a **microservices architecture** based on **Spring Boot** and an **Angular frontend**.
 
-The system is designed to be **scalable, resilient, secure, and observable**, integrating service discovery, API gateway, authentication with Keycloak, asynchronous messaging, circuit breakers, and centralized monitoring.
+The system is designed to be **scalable, resilient, secure, and observable**, integrating service discovery, API gateway, JWT authentication, asynchronous messaging and circuit breakers. It is built, tested and delivered with a **DevOps pipeline** (Docker, GitHub Actions, Testcontainers; see [DevOps](#devops) and the [roadmap](#devops-roadmap)).
 
 <p align="center">
   <img width="300" height="300" alt="Image" src="https://github.com/user-attachments/assets/3f5e3dc7-f5f7-4615-9d70-fb3dc93e1849" />
@@ -39,10 +39,17 @@ The application follows a **Spring Cloud microservices architecture** composed o
 
 ---
 
+### Auth Service
+- Register / login, passwords hashed with BCrypt
+- Issues signed JWT tokens (HS256) carrying the user's role (USER / ADMIN)
+- Creates a default admin account at startup from environment variables
+
+---
+
 ### API Gateway
 - Single entry point for all frontend requests
 - Routes traffic to backend microservices
-- Integrates authentication with Keycloak
+- Validates JWT tokens and enforces role-based access (only ADMIN can manage products)
 - Implements circuit breaker and fault tolerance
 - Simplifies frontend-backend communication
 
@@ -60,7 +67,7 @@ The application follows a **Spring Cloud microservices architecture** composed o
 ### Client Service
 - Manages customer accounts and profiles
 - Handles client-related operations
-- Secured with Keycloak
+- Reachable only through the API Gateway (JWT required)
 - Exposes REST endpoints
 
 ---
@@ -123,19 +130,9 @@ The architecture implements several resilience patterns:
 
 ## Monitoring & Observability
 
-The project includes a complete monitoring stack:
+**Today:** every service exposes `/actuator/health`, used by Docker health checks to control startup order and restart unhealthy containers. Sensitive actuator endpoints are admin-only behind the gateway.
 
-- **Spring Boot Actuator** for exposing metrics
-- **Micrometer** for metric collection
-- **Prometheus** for metrics scraping
-- **Grafana** for visualization dashboards
-
-Monitored metrics include:
-- HTTP request count and latency
-- JVM memory usage
-- CPU usage
-- Thread activity
-- Error rates
+**Planned (Phase 5 of the [roadmap](#devops-roadmap)):** Prometheus + Grafana dashboards (request rate, errors, latency, JVM memory, Kafka lag), Loki for centralized logs, and alerting.
 
 ---
 
@@ -176,11 +173,41 @@ Monitored metrics include:
 - TypeScript
 - REST APIs
 
-### Infrastructure
-- Docker
-- Prometheus
-- Grafana
-- Cloud Object Storage
+### Infrastructure & DevOps
+- Docker (multi-stage images, non-root), Docker Compose
+- GitHub Actions, Dependabot
+- Testcontainers (MySQL, MongoDB), JUnit 5
+- Gitleaks (secret scanning)
+- Cloudinary (image storage)
+
+---
+
+## DevOps
+
+### CI pipeline (GitHub Actions)
+Runs on every push and pull request to `main`:
+
+1. **Detect changed services** (path filters): only what changed is tested
+2. **Test** each changed service in parallel (`mvn verify`): integration tests run against real MySQL / MongoDB started by **Testcontainers**
+3. **Build** the Angular frontend
+4. **Scan** the full Git history for leaked secrets (**Gitleaks**)
+5. **CI result**: one summary check, required by branch protection before merging
+
+### Security practices
+- Secrets live in a git-ignored `.env` (template: `.env.example`), never in code or images
+- Containers run as non-root; only the frontend, gateway, Eureka and Kafka are published
+- Role-based access enforced at the gateway, covered by automated tests (forged / expired tokens, user vs admin)
+- Least-privilege CI token (`contents: read`)
+
+### DevOps roadmap
+- [x] **Phase 0**: Git repository, secrets moved to `.env`, health endpoints
+- [x] **Phase 1**: Dockerized services + full-stack Docker Compose
+- [x] **Phase 2a**: CI with GitHub Actions, Testcontainers tests, Gitleaks, Dependabot
+- [ ] **Phase 2b**: Jenkins delivery pipeline (SonarQube quality gate, image build, Trivy scan, push to registry)
+- [ ] **Phase 3**: Kubernetes + Helm
+- [ ] **Phase 4**: GitOps with Argo CD
+- [ ] **Phase 5**: Observability (Prometheus, Grafana, Loki, alerting)
+- [ ] **Phase 6**: Cloud infrastructure with Terraform
 
 ---
 
