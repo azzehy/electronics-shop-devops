@@ -59,6 +59,15 @@ jobs:
   - script: >
       pipelineJob('electronics-shop') {
         description('Delivery pipeline for main: tests, SonarQube quality gate, Docker images, Trivy scan, push to GHCR')
+        // Same trigger as the Jenkinsfile. Job DSL rewrites the job at every Jenkins start, and without this
+        // it would wipe the trigger registered by the Jenkinsfile: no polling until someone clicks Build Now.
+        properties {
+          pipelineTriggers {
+            triggers {
+              pollSCM { scmpoll_spec('H/5 * * * *') }
+            }
+          }
+        }
         definition {
           cpsScm {
             scm {
