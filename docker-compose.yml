@@ -132,7 +132,7 @@ services:
     container_name: shop-produit
     environment:
       <<: *spring-env
-      SPRING_DATA_MONGODB_HOST: mongo
+      SPRING_MONGODB_HOST: mongo          # Spring Boot 4 name (was SPRING_DATA_MONGODB_HOST)
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
