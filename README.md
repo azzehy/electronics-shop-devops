@@ -163,8 +163,8 @@ The architecture implements several resilience patterns:
 
 ### Backend
 - Java 17+
-- Spring Boot
-- Spring Cloud (Eureka, Gateway)
+- Spring Boot 4 (Spring Framework 7)
+- Spring Cloud 2025.1 (Eureka, Gateway)
 - Spring Security
 - Spring Boot Actuator
 - Micrometer
@@ -204,7 +204,7 @@ Runs on `main` ([Jenkinsfile](Jenkinsfile)); Jenkins itself is configured as cod
 2. **Test** with JaCoCo coverage, two parallel lanes
 3. **SonarQube** analysis per service + **quality gate** (the build stops if it fails)
 4. **Build** the Docker images, tagged with the commit SHA
-5. **Trivy** scan: any fixable CRITICAL vulnerability fails the build (accepted risks are documented with an expiry date in [.trivyignore.yaml](.trivyignore.yaml))
+5. **Trivy** scan: any fixable CRITICAL vulnerability fails the build (a risk can only be accepted with a reason and an expiry date in [.trivyignore.yaml](.trivyignore.yaml); currently none)
 6. **Push** to GitHub Container Registry, only if every previous check passed
 
 Run the tooling locally:
@@ -226,7 +226,7 @@ docker compose -f docker-compose.jenkins.yml up -d jenkins    # reload Jenkins w
 - [x] **Phase 1**: Dockerized services + full-stack Docker Compose
 - [x] **Phase 2a**: CI with GitHub Actions, Testcontainers tests, Gitleaks, Dependabot
 - [x] **Phase 2b**: Jenkins delivery pipeline (JCasC, SonarQube quality gate, image build, Trivy scan, push to registry)
-- [ ] **Next**: migrate the remaining services from Spring Boot 3.5 to Spring Boot 4 (removes the accepted Trivy risks)
+- [x] **Spring Boot 4 migration**: all services on Spring Boot 4.0 / Spring Cloud 2025.1 (Spring Framework 7, Jackson 3, Testcontainers 2); no accepted Trivy risks left
 - [ ] **Phase 3**: Kubernetes + Helm
 - [ ] **Phase 4**: GitOps with Argo CD
 - [ ] **Phase 5**: Observability (Prometheus, Grafana, Loki, alerting)
