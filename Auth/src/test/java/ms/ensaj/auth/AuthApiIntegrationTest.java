@@ -1,19 +1,19 @@
 package ms.ensaj.auth;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
@@ -36,7 +36,7 @@ class AuthApiIntegrationTest {
     /** Throwaway MySQL. @ServiceConnection gives its URL/user/password to Spring automatically. */
     @Container
     @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
+    static MySQLContainer mysql = new MySQLContainer("mysql:8.4");
 
     @Autowired
     MockMvc mvc;
@@ -64,7 +64,7 @@ class AuthApiIntegrationTest {
 
     private String tokenOf(MvcResult result) throws Exception {
         JsonNode node = json.readTree(result.getResponse().getContentAsString());
-        return node.get("token").asText();
+        return node.get("token").asString();
     }
 
     @Test
@@ -73,8 +73,8 @@ class AuthApiIntegrationTest {
 
         assertThat(result.getResponse().getStatus()).isEqualTo(201);
         JsonNode body = json.readTree(result.getResponse().getContentAsString());
-        assertThat(body.get("token").asText()).isNotBlank();
-        assertThat(body.at("/user/role").asText()).isEqualTo("USER");
+        assertThat(body.get("token").asString()).isNotBlank();
+        assertThat(body.at("/user/role").asString()).isEqualTo("USER");
     }
 
     @Test
@@ -121,7 +121,7 @@ class AuthApiIntegrationTest {
         MvcResult result = login("admin@test.local", "Admin-Test-Pass-1");
 
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
-        assertThat(json.readTree(result.getResponse().getContentAsString()).at("/user/role").asText())
+        assertThat(json.readTree(result.getResponse().getContentAsString()).at("/user/role").asString())
                 .isEqualTo("ADMIN");
     }
 
@@ -132,7 +132,7 @@ class AuthApiIntegrationTest {
         MvcResult result = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn();
 
-        assertThat(json.readTree(result.getResponse().getContentAsString()).at("/user/role").asText())
+        assertThat(json.readTree(result.getResponse().getContentAsString()).at("/user/role").asString())
                 .isEqualTo("USER");
     }
 }
