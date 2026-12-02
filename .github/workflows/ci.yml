@@ -84,10 +84,23 @@ jobs:
           cache: maven          # reuses downloaded dependencies between runs
           cache-dependency-path: ${{ matrix.service }}/pom.xml
 
+      # Download the dependencies first, retrying on network errors. With a cold cache, 8 parallel jobs
+      # hit Maven Central at once and can get "429 Too Many Requests"; a pause and a retry is enough.
+      # A failed test can then never be confused with a failed download.
+      - name: Download dependencies (with retry)
+        run: |
+          for attempt in 1 2 3; do
+            mvn -B -ntp dependency:go-offline && exit 0
+            echo "::warning::Dependency download failed (attempt $attempt/3), retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          echo "::error::Dependency download failed 3 times"
+          exit 1
+
       # Unit + integration tests. Testcontainers starts MySQL/MongoDB in Docker,
       # which is already installed on GitHub's Ubuntu runners.
       - name: Build and test
-        run: mvn -B verify
+        run: mvn -B -ntp verify
 
       - name: Upload test reports
         if: failure()
