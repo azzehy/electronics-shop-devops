@@ -2,7 +2,7 @@
 # Same Dockerfile for every Spring Boot service of the shop.
 
 # ---------- Stage 1: build the jar ----------
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /app
 
 # Copy only the pom first: dependencies are re-downloaded only when pom.xml changes
