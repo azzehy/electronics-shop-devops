@@ -1,13 +1,91 @@
-# Dependabot opens a pull request when a newer version of an action is released,
-# so the pipeline never falls behind again (like the Node 20 deprecation warnings).
+# Dependabot opens pull requests when a dependency has a newer version.
+# Every PR goes through the normal CI (tests per service), so an upgrade is merged only if it passes.
+#
+# Grouping strategy (to avoid a flood of PRs):
+#   - minor + patch updates of one ecosystem -> ONE grouped PR per week
+#   - major updates -> one PR each (they can break things, review them one by one)
 version: 2
 updates:
+  # GitHub Actions used in .github/workflows (checkout, setup-java, ...)
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     commit-message:
-      prefix: ci          # PR titles follow our Conventional Commits style: "ci: bump ..."
+      prefix: ci
     groups:
-      actions:            # one PR for all action updates instead of one PR each
+      actions:
         patterns: ["*"]
+
+  # Maven: the pom.xml of every Spring Boot service (Spring Boot parent, Spring Cloud BOM, libraries)
+  - package-ecosystem: maven
+    directories:
+      - /Auth
+      - /Catalogue
+      - /Client
+      - /Commande
+      - /Eureka-Server
+      - /GateWay
+      - /Notification
+      - /Produit
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope          # "build(deps): ..." / "build(deps-dev): ..."
+    groups:
+      maven-minor-patch:
+        update-types: [minor, patch]
+
+  # npm: the Angular frontend
+  - package-ecosystem: npm
+    directory: /electronics-shop-frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Angular majors need "ng update" (it runs code migrations), not just a version bump
+      - dependency-name: "@angular/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@angular-devkit/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  # Docker: base images in the Dockerfiles (eclipse-temurin, maven, node, nginx).
+  # A newer base image is the usual fix for OS-level CVEs that Trivy reports.
+  - package-ecosystem: docker
+    directories:
+      - /Auth
+      - /Catalogue
+      - /Client
+      - /Commande
+      - /Eureka-Server
+      - /GateWay
+      - /Notification
+      - /Produit
+      - /electronics-shop-frontend
+      - /jenkins
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      docker-base-images:
+        update-types: [minor, patch]
+    ignore:
+      # The Java / Node major versions are a deliberate choice (Java 17, Node 20), not an automatic bump
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
+      - dependency-name: maven
+        update-types: [version-update:semver-major]
+      - dependency-name: node
+        update-types: [version-update:semver-major]

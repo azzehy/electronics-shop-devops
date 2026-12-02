@@ -10,6 +10,7 @@ public interface CatalogueRepository extends JpaRepository<Catalogue, Long> {
 
     Optional<Catalogue> findBySkuCode(String skuCode);
     List<Catalogue> findBySkuCodeIn(List<String> skuCode);
+    boolean existsBySkuCode(String skuCode);
 
 
 

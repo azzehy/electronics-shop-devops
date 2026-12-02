@@ -14,19 +14,24 @@ public class CatalogueApplication {
         SpringApplication.run(CatalogueApplication.class, args);
     }
 
+    // Demo stock, inserted at startup. Idempotent: a SKU already in the database is not inserted again,
+    // so restarting the service no longer creates duplicate rows.
     @Bean
-    public CommandLineRunner commandLineRunner(CatalogueRepository
-                                                       catalogueRepository) {
+    public CommandLineRunner commandLineRunner(CatalogueRepository catalogueRepository) {
         return args -> {
-            Catalogue catalogue1= new Catalogue();
-            catalogue1.setSkuCode("iphone_13");
-            catalogue1.setQuantite(100);
-            Catalogue catalogue2= new Catalogue();
-            catalogue2.setSkuCode("iphone_15");
-            catalogue2.setQuantite(0);
-            catalogueRepository.save(catalogue1);
-            catalogueRepository.save(catalogue2);
+            seed(catalogueRepository, "iphone_13", 100);
+            seed(catalogueRepository, "iphone_15", 0);
         };
+    }
+
+    private static void seed(CatalogueRepository catalogueRepository, String skuCode, int quantite) {
+        if (catalogueRepository.existsBySkuCode(skuCode)) {
+            return;
+        }
+        Catalogue catalogue = new Catalogue();
+        catalogue.setSkuCode(skuCode);
+        catalogue.setQuantite(quantite);
+        catalogueRepository.save(catalogue);
     }
 
 }
