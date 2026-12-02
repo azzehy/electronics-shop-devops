@@ -65,7 +65,7 @@ jobs:
     # fromJSON turns the list from step 1 into one job per service
     if: ${{ needs.changes.outputs.backend != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30         # worst case: 3 x 5 min download attempts + waits, then the tests
     strategy:
       fail-fast: false          # one failing service does not cancel the others
       matrix:
@@ -82,15 +82,22 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven          # reuses downloaded dependencies between runs
-          cache-dependency-path: ${{ matrix.service }}/pom.xml
+          # The cache key is a hash of these files. An existing cache is never updated, so the key must
+          # change whenever the needed downloads change: a new dependency (pom.xml) OR a new build step
+          # that uses new Maven plugins (this workflow). Otherwise every run re-downloads the missing ones.
+          cache-dependency-path: |
+            ${{ matrix.service }}/pom.xml
+            .github/workflows/ci.yml
 
       # Download the dependencies first, retrying on network errors. With a cold cache, 8 parallel jobs
       # hit Maven Central at once and can get "429 Too Many Requests"; a pause and a retry is enough.
       # A failed test can then never be confused with a failed download.
+      # "timeout 5m": Maven can hang for a long time on a 429; a hung attempt is killed and retried.
       - name: Download dependencies (with retry)
         run: |
           for attempt in 1 2 3; do
-            mvn -B -ntp dependency:go-offline && exit 0
+            timeout 5m mvn -B -ntp dependency:go-offline && exit 0
+            [ "$attempt" -eq 3 ] && break       # no point waiting after the last attempt
             echo "::warning::Dependency download failed (attempt $attempt/3), retrying in $((attempt * 30))s"
             sleep $((attempt * 30))
           done
