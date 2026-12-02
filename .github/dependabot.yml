@@ -37,6 +37,15 @@ updates:
     groups:
       maven-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # Spring Boot and Spring Cloud are released as a matched pair (a Cloud "release train" supports
+      # only some Boot minors), and the Cloud compatibility check refuses to start the app otherwise.
+      # Bumping one without the other always fails, so only patch versions are automatic;
+      # a new Boot minor + Cloud train is a planned upgrade done by hand, like the Boot 4 migration.
+      - dependency-name: org.springframework.boot:spring-boot-starter-parent
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: org.springframework.cloud:spring-cloud-dependencies
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   # npm: the Angular frontend
   - package-ecosystem: npm
@@ -51,13 +60,16 @@ updates:
       npm-minor-patch:
         update-types: [minor, patch]
     ignore:
-      # Angular majors need "ng update" (it runs code migrations), not just a version bump
-      - dependency-name: "@angular/*"
+      # Majors (Angular, Tailwind 3 -> 4, Jasmine...) need code changes and "ng update" migrations:
+      # they belong to a planned frontend upgrade, not to an automatic bump.
+      - dependency-name: "*"
         update-types: [version-update:semver-major]
-      - dependency-name: "@angular-devkit/*"
-        update-types: [version-update:semver-major]
+      # These packages must match the Angular version (peer dependencies), so they move only with Angular:
+      # zone.js 0.x minors are breaking (Angular 18 accepts ~0.14 only), TypeScript minors too.
+      - dependency-name: zone.js
+        update-types: [version-update:semver-minor]
       - dependency-name: typescript
-        update-types: [version-update:semver-major, version-update:semver-minor]
+        update-types: [version-update:semver-minor]
 
   # Docker: base images in the Dockerfiles (eclipse-temurin, maven, node, nginx).
   # A newer base image is the usual fix for OS-level CVEs that Trivy reports.
@@ -85,7 +97,8 @@ updates:
       # The Java / Node major versions are a deliberate choice (Java 17, Node 20), not an automatic bump
       - dependency-name: eclipse-temurin
         update-types: [version-update:semver-major]
+      # The maven image is only the BUILD stage (not shipped, so not in the Trivy scan), and Dependabot
+      # misreads its tag (it proposed 3.9-eclipse-temurin-17 -> 3.10.0-eclipse-temurin-27 = Java 27)
       - dependency-name: maven
-        update-types: [version-update:semver-major]
       - dependency-name: node
         update-types: [version-update:semver-major]
