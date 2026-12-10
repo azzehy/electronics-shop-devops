@@ -1,0 +1,79 @@
+# MongoDB for Produit. Same pattern as MySQL: StatefulSet + headless Service + own volume.
+# No authentication, like in docker compose (only reachable inside the cluster: ClusterIP, no Ingress).
+#
+#   Apply:  kubectl apply -f k8s/mongo.yaml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: electronics-shop
+  labels:
+    app: mongo
+spec:
+  clusterIP: None
+  selector:
+    app: mongo
+  ports:
+    - name: mongo
+      port: 27017
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+  namespace: electronics-shop
+  labels:
+    app: mongo
+spec:
+  serviceName: mongo
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:7
+          # MongoDB sizes its cache from the machine's RAM; cap it so it fits the container limit
+          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          ports:
+            - name: mongo
+              containerPort: 27017
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+          # Liveness: a cheap TCP check. Readiness: a real "ping" command (mongosh is slow to start,
+          # so it isn't used every 10 s for liveness).
+          startupProbe:
+            tcpSocket:
+              port: mongo
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket:
+              port: mongo
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+            periodSeconds: 15
+            timeoutSeconds: 20         # mongosh (a Node.js program) can take >10 s when the node is busy
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
