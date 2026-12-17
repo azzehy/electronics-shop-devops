@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Starts the real Auth service against a real MySQL (in Docker, via Testcontainers)
  * and calls its HTTP API like the frontend would.
  */
-@SpringBootTest
+@SpringBootTest(properties = "management.endpoint.health.probes.enabled=true")   // as on Kubernetes
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Testcontainers
@@ -123,6 +123,14 @@ class AuthApiIntegrationTest {
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         assertThat(json.readTree(result.getResponse().getContentAsString()).at("/user/role").asString())
                 .isEqualTo("ADMIN");
+    }
+
+    // Regression test: the probes got a 401, so Kubernetes considered a healthy service as never started
+    @Test
+    void kubernetesProbesArePublicButOtherActuatorEndpointsAreNot() throws Exception {
+        mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
     }
 
     @Test

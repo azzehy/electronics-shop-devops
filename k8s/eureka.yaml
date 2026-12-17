@@ -1,0 +1,87 @@
+# Eureka (service registry) on Kubernetes: a Deployment runs the pod, a Service gives it a stable name.
+#
+#   Apply:  kubectl apply -f k8s/namespace.yaml -f k8s/eureka.yaml
+#   Watch:  kubectl get pods -n electronics-shop -w
+#   Open:   kubectl port-forward -n electronics-shop svc/eureka 8761:8761   -> http://localhost:8761
+---
+# Deployment = "keep N copies of this pod running". If the pod crashes or its node dies,
+# Kubernetes starts a new one (self-healing). Changing the image triggers a rolling update.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eureka
+  namespace: electronics-shop
+  labels:
+    app: eureka
+spec:
+  replicas: 1                    # Eureka runs standalone (no peer replication configured)
+  selector:
+    matchLabels:
+      app: eureka                # which pods belong to this Deployment
+  template:                      # the pod to create
+    metadata:
+      labels:
+        app: eureka
+    spec:
+      containers:
+        - name: eureka
+          # The image Jenkins built, scanned and pushed, pinned by commit SHA (immutable, traceable).
+          # Never ":latest" in Kubernetes: you wouldn't know which version runs, and rollbacks get impossible.
+          image: ghcr.io/azzehy/electronics-shop-eureka:b0e8541
+          ports:
+            - name: http
+              containerPort: 8761
+          # requests = what the scheduler reserves on the node; limits = the hard ceiling.
+          # Above the memory limit the container is killed (OOMKilled). Same 512m as in docker compose.
+          resources:
+            requests:
+              cpu: 100m          # 0.1 CPU core
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          # Spring Boot detects Kubernetes and exposes two probe endpoints:
+          #   liveness  = "is the app alive?"           -> no: Kubernetes restarts the container
+          #   readiness = "can it receive traffic now?" -> no: removed from the Service, not restarted
+          # startupProbe gives Spring time to boot (up to 30 x 5s) before the other two start checking,
+          # so a slow start is not mistaken for a dead app.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+# Service = a stable name and IP in front of the pods (pods get new IPs every time they restart).
+# Other services reach it at http://eureka:8761/eureka, the same address as in docker compose.
+# ClusterIP = reachable only inside the cluster (like an unpublished port in compose).
+apiVersion: v1
+kind: Service
+metadata:
+  name: eureka
+  namespace: electronics-shop
+  labels:
+    app: eureka
+spec:
+  type: ClusterIP
+  selector:
+    app: eureka                  # send traffic to the pods with this label
+  ports:
+    - name: http
+      port: 8761
+      targetPort: http

@@ -1,0 +1,32 @@
+# Local Kubernetes cluster for the Electronics Shop, created with kind ("Kubernetes IN Docker").
+# Each Kubernetes node is a Docker container, so the whole cluster lives in Docker Desktop.
+#
+#   Create:  kind create cluster --config k8s/kind-config.yaml
+#   Check:   kubectl get nodes
+#   Delete:  kind delete cluster --name electronics-shop     (removes everything, nothing left on the PC)
+#
+# The cluster is code: anyone can recreate exactly the same one with the first command.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: electronics-shop
+nodes:
+  # One node is enough on a 16 GB laptop: it is both the control plane (API server, scheduler, etcd)
+  # and the worker that runs our pods. A real cluster separates them across several machines.
+  - role: control-plane
+    # Label used later by the ingress controller (NGINX) to know it may run on this node
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    # Forward PC ports into the node's 80/443, so the ingress controller (added later) can serve
+    # the shop at http://localhost:8000, like a real load balancer would.
+    # 8000/8443 rather than 80/443: port 80 is already used on this PC (Apache httpd).
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 8000
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 8443
+        protocol: TCP

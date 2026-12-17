@@ -1,0 +1,76 @@
+# Produit service: products (MongoDB), images on Cloudinary. Same model as auth.yaml.
+#
+#   Apply:  kubectl apply -f k8s/configmap.yaml -f k8s/produit.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: produit
+  namespace: electronics-shop
+  labels:
+    app: produit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: produit
+  template:
+    metadata:
+      labels:
+        app: produit
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: produit
+          image: ghcr.io/azzehy/electronics-shop-produit:b0e8541
+          ports:
+            - name: http
+              containerPort: 8090
+          envFrom:
+            - configMapRef:
+                name: shop-config
+          env:
+            - name: SPRING_MONGODB_HOST
+              value: mongo
+            - name: CLOUDINARY_CLOUD_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: CLOUDINARY_CLOUD_NAME
+            - name: CLOUDINARY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: CLOUDINARY_API_KEY
+            - name: CLOUDINARY_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: CLOUDINARY_API_SECRET
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
