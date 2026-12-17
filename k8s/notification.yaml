@@ -1,0 +1,69 @@
+# Notification service: reads order events from Kafka, sends e-mails. Same model as auth.yaml.
+#
+#   Apply:  kubectl apply -f k8s/configmap.yaml -f k8s/notification.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  namespace: electronics-shop
+  labels:
+    app: notification
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notification
+  template:
+    metadata:
+      labels:
+        app: notification
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: notification
+          image: ghcr.io/azzehy/electronics-shop-notification:b0e8541
+          ports:
+            - name: http
+              containerPort: 9081
+          envFrom:
+            - configMapRef:
+                name: shop-config
+          env:
+            - name: MAIL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: MAIL_USERNAME
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: MAIL_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
