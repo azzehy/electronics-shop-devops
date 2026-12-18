@@ -228,7 +228,7 @@ docker compose -f docker-compose.jenkins.yml up -d jenkins    # reload Jenkins w
 - [x] **Phase 2b**: Jenkins delivery pipeline (JCasC, SonarQube quality gate, image build, Trivy scan, push to registry)
 - [x] **Spring Boot 4 migration**: all services on Spring Boot 4.0 / Spring Cloud 2025.1 (Spring Framework 7, Jackson 3, Testcontainers 2); no accepted Trivy risks left
 - [x] **Phase 3**: Kubernetes + Helm: local kind cluster, the whole app as one Helm chart ([`helm/electronics-shop`](helm/electronics-shop)), MySQL/MongoDB/Kafka as StatefulSets with persistent volumes, Traefik Ingress at `localhost:8000`, startup/liveness/readiness probes, non-root frontend ([how to run it](k8s/README.md))
-- [ ] **Phase 4**: GitOps with Argo CD
+- [x] **Phase 4**: GitOps with Argo CD: the cluster follows `main` (auto-sync, prune, self-heal); deploying is merging a PR, rolling back is reverting one ([setup](k8s/README.md))
 - [ ] **Phase 5**: Observability (Prometheus, Grafana, Loki, alerting)
 - [ ] **Phase 6**: Cloud infrastructure with Terraform
 
