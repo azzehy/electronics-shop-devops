@@ -1,0 +1,67 @@
+# Our settings for the official Argo CD Helm chart (argo/argo-cd).
+# We only write down what we change; everything else keeps the chart default.
+#
+# Install / upgrade (same command both times):
+#   helm repo add argo https://argoproj.github.io/argo-helm
+#   helm upgrade --install argocd argo/argo-cd --version 10.20.12 \
+#     -n argocd --create-namespace -f k8s/argocd-values.yaml
+#
+# Chart 10.20.12 ships Argo CD v3.6.6. Pin the version so a re-install
+# months later gives the same thing (same idea as pinning Traefik).
+
+global:
+  # The address the UI is reached at. *.localhost resolves to 127.0.0.1 in
+  # every browser, so no hosts-file edit is needed. Traefik listens on 8000.
+  domain: argocd.localhost
+
+configs:
+  cm:
+    # How Argo CD remembers "this object belongs to that Application".
+    # annotation = it writes an argocd.argoproj.io/tracking-id annotation and
+    # leaves labels alone. This is the default since Argo CD 3.0; we write it
+    # down so nobody has to know that. Our chart already uses the
+    # app.kubernetes.io/instance label for its own purposes, so label tracking
+    # would clash with it.
+    application.resourceTrackingMethod: annotation
+
+    # Check Git for new commits every 60 s instead of the default 120 s,
+    # so demos do not take long. (A webhook would make it instant, but GitHub
+    # cannot reach a cluster on a laptop.)
+    timeout.reconciliation: 60s
+
+  params:
+    # Serve the UI over plain HTTP inside the cluster. Traefik is the front
+    # door; without this the server redirects to HTTPS and loops behind it.
+    server.insecure: true
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    # hostname defaults to global.domain -> http://argocd.localhost:8000
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+
+# Dex is the single-sign-on bridge (GitHub/Google login). We log in with the
+# built-in admin user, so we switch it off and save a pod and some RAM.
+dex:
+  enabled: false
+
+# Notifications (Slack/email on sync) is a nice extra for later.
+notifications:
+  enabled: false
+
+# Small requests so it fits next to the shop on a laptop. No limits on
+# purpose: the repo-server renders Helm charts and can spike briefly.
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+redis:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+applicationSet:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
