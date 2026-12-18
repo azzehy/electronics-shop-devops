@@ -1,0 +1,44 @@
+# Ingress controller: Traefik, installed with its official Helm chart. Only what differs from the
+# chart's defaults is written here (see all of them: helm show values traefik/traefik --version 43.3.1).
+#
+# Why Traefik and not ingress-nginx? The community ingress-nginx controller was retired in March 2026
+# (no more security fixes). Traefik is maintained and reads the standard Kubernetes "Ingress" object,
+# so k8s/frontend.yaml doesn't depend on it. It also supports Gateway API, the successor of Ingress.
+#
+#   Install / upgrade (same command, idempotent):
+#     helm repo add traefik https://traefik.github.io/charts
+#     helm upgrade --install traefik traefik/traefik --version 43.3.1 \
+#       --namespace traefik --create-namespace -f k8s/traefik-values.yaml
+#   Remove:  helm uninstall traefik -n traefik
+
+# How a request arrives on kind:
+#   browser localhost:8000 -> (kind-config.yaml extraPortMappings) node port 80
+#   -> (hostPort below) Traefik pod port 8000 -> Ingress rules -> frontend Service
+ports:
+  web:
+    hostPort: 80        # open port 80 on the node itself: kind maps it to localhost:8000
+  websecure:
+    hostPort: 443       # localhost:8443 (no TLS certificate yet)
+
+# No cloud load balancer on kind: a LoadBalancer Service would stay <pending> forever
+service:
+  spec:
+    type: ClusterIP
+
+# hostPort only works on the node that has the port mapping: the one labelled in kind-config.yaml
+nodeSelector:
+  ingress-ready: "true"
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
+# The chart already creates an IngressClass "traefik" marked as the cluster default: Ingress objects
+# without ingressClassName use it. frontend.yaml names it anyway (explicit is better).
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
