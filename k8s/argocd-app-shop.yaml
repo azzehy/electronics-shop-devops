@@ -1,0 +1,54 @@
+# The Argo CD "Application": one object that says
+#   "keep THIS folder of THIS Git repo deployed into THIS namespace".
+# Argo CD then compares Git with the cluster every 60 s and fixes any difference.
+#
+# Apply it once (after Argo CD is installed):
+#   kubectl apply -f k8s/argocd-app-shop.yaml
+# From then on you never run helm upgrade or kubectl apply for the shop:
+# you change Git (via a pull request) and Argo CD deploys it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  # Applications always live in Argo CD's own namespace, not the app's.
+  namespace: argocd
+  # No "resources-finalizer" on purpose: with it, deleting this Application
+  # would also delete every shop resource (databases included). Without it,
+  # deleting the Application only stops Argo CD from watching; the shop keeps
+  # running. Safer while learning.
+spec:
+  # Projects group apps and limit what they may touch. "default" allows
+  # everything, fine for a one-app cluster.
+  project: default
+
+  source:
+    # Public repo, so Argo CD needs no credentials to read it.
+    repoURL: https://github.com/azzehy/electronics-shop-devops.git
+    # The branch Argo CD follows. main is protected: only reviewed,
+    # CI-green changes get here, so only those get deployed.
+    targetRevision: main
+    path: helm/electronics-shop
+    helm:
+      # Keep the same release name we used with the helm CLI, so every
+      # rendered name and label stays identical and nothing gets recreated.
+      releaseName: shop
+      valueFiles:
+        - values.yaml
+
+  destination:
+    # "this same cluster", seen from inside it.
+    server: https://kubernetes.default.svc
+    namespace: electronics-shop
+
+  syncPolicy:
+    automated:
+      # Delete objects that were removed from Git (otherwise they linger).
+      prune: true
+      # Undo manual changes made with kubectl: Git is the only truth.
+      selfHeal: true
+    syncOptions:
+      # Create the namespace if it does not exist (fresh cluster).
+      - CreateNamespace=true
+      # Server-side apply, like Helm 4 does. The API server tracks which tool
+      # owns which field, so the handover from the helm CLI is clean.
+      - ServerSideApply=true
