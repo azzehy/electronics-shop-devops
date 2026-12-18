@@ -32,11 +32,9 @@ spec:
         runAsUser: 101
       containers:
         - name: frontend
-          # TEMPORARY: image built on this PC and copied into the node (kind load docker-image), because
-          # the GHCR image still calls localhost:8888. After the merge, Jenkins publishes
-          # ghcr.io/azzehy/electronics-shop-frontend:<sha>: use it and remove imagePullPolicy.
-          image: electronics-shop-frontend:dev
-          imagePullPolicy: Never   # never try a registry: the image is already on the node
+          # Built, scanned and pushed by Jenkins from the merge of PR #31 (relative /api URL).
+          # To test an image before it's published: docker build + kind load docker-image + imagePullPolicy: Never
+          image: ghcr.io/azzehy/electronics-shop-frontend:ec0cf5a
           ports:
             - name: http
               containerPort: 8080  # nginx-unprivileged can't use port 80 (< 1024 needs root)
