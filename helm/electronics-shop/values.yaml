@@ -129,6 +129,10 @@ services:
   # nginx: Angular files + proxy of /api/ to the gateway (see electronics-shop-frontend/nginx.conf)
   frontend:
     tag: "ec0cf5a"
+    # Two copies: a pod dying or a rolling update never takes the page down.
+    # nginx uses ~5 Mi, so the second copy costs almost nothing.
+    # (First change deployed by Argo CD: merge the PR, Argo applies it.)
+    replicas: 2
     port: 8080          # nginx-unprivileged: no port < 1024 without root
     service: true
     servicePort: 80
