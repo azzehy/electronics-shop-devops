@@ -1,0 +1,199 @@
+# Default values of the chart. Everything that differs between services or environments is here;
+# the templates only contain the structure.
+# Override without editing this file: -f my-values.yaml, or --set services.auth.tag=abc1234
+
+# Images: <registry>/<prefix><service name>:<tag>, e.g. ghcr.io/azzehy/electronics-shop-auth:4208761
+image:
+  registry: ghcr.io/azzehy
+  prefix: electronics-shop-
+  pullPolicy: IfNotPresent   # tags are commit SHAs (never reused), so a cached image is always the right one
+
+# Secret created OUTSIDE the chart (k8s/create-secrets.sh). The chart only references its keys.
+secretName: shop-secrets
+
+# ConfigMap "shop-config": non-secret settings given to every service with sharedConfig (the default).
+# Pods have a checksum of it: change a value here and they restart by themselves on the next upgrade.
+sharedConfig:
+  EUREKA_URL: http://eureka:8761/eureka
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"   # register the pod IP in Eureka, not the pod hostname
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+# Used by every service that doesn't set its own.
+defaults:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi   # no CPU limit: it would throttle the JVM at startup
+  # Spring Boot health groups (enabled automatically on Kubernetes). They must be public: no token.
+  probes:
+    startupProbe:     # "finished booting?" up to 5 min (60 x 5 s): all the JVMs start at the same time
+      httpGet:
+        path: /actuator/health/liveness
+        port: http
+      periodSeconds: 5
+      failureThreshold: 60
+    livenessProbe:    # "stuck?" -> restart. Doesn't check the databases: a restart wouldn't repair them
+      httpGet:
+        path: /actuator/health/liveness
+        port: http
+      periodSeconds: 10
+      timeoutSeconds: 3
+    readinessProbe:   # "can serve now?" -> otherwise removed from Service endpoints, no restart
+      httpGet:
+        path: /actuator/health/readiness
+        port: http
+      periodSeconds: 5
+      timeoutSeconds: 3
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+
+# One entry = one Deployment (+ a Service if service: true). The key is the name of the Deployment,
+# of the image, and of the "app" label.
+# Fields: tag (required, QUOTED: a SHA like 4208761 is all digits and YAML would read a number),
+#   port, service, servicePort, replicas, enabled, sharedConfig (default true),
+#   env (plain values), secretEnv / optionalSecretEnv (ENV_VAR: key in the Secret),
+#   resources / probes / podSecurityContext (replace the defaults entirely).
+# Only Eureka, the gateway and the frontend have a Service: the other apps are found through Eureka (pod IP).
+services:
+  eureka:
+    tag: "b0e8541"
+    port: 8761
+    service: true
+    sharedConfig: false   # it IS the registry: it needs no Eureka URL and no Kafka
+
+  gateway:
+    tag: "b0e8541"
+    port: 8888
+    service: true
+    secretEnv:
+      JWT_SECRET: JWT_SECRET   # verifies the tokens
+
+  auth:
+    tag: "4208761"
+    port: 8095
+    env:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/authDB?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+    secretEnv:
+      SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
+      JWT_SECRET: JWT_SECRET   # signs the tokens
+    optionalSecretEnv:         # without them the app starts, but no admin account is created
+      ADMIN_EMAIL: ADMIN_EMAIL
+      ADMIN_PASSWORD: ADMIN_PASSWORD
+      ADMIN_NAME: ADMIN_NAME
+
+  catalogue:
+    tag: "b0e8541"
+    port: 8082
+    env:
+      SERVER_PORT: "8082"
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/catalogueDB?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+    secretEnv:
+      SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
+
+  client:
+    tag: "b0e8541"
+    port: 8088
+
+  commande:
+    tag: "b0e8541"
+    port: 8081
+    env:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/service-commande?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+    secretEnv:
+      SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
+
+  notification:
+    tag: "b0e8541"
+    port: 9081
+    secretEnv:
+      MAIL_USERNAME: MAIL_USERNAME
+      MAIL_PASSWORD: MAIL_PASSWORD
+
+  produit:
+    tag: "b0e8541"
+    port: 8090
+    env:
+      SPRING_MONGODB_HOST: mongo
+    secretEnv:
+      CLOUDINARY_CLOUD_NAME: CLOUDINARY_CLOUD_NAME
+      CLOUDINARY_API_KEY: CLOUDINARY_API_KEY
+      CLOUDINARY_API_SECRET: CLOUDINARY_API_SECRET
+
+  # nginx: Angular files + proxy of /api/ to the gateway (see electronics-shop-frontend/nginx.conf)
+  frontend:
+    tag: "ec0cf5a"
+    port: 8080          # nginx-unprivileged: no port < 1024 without root
+    service: true
+    servicePort: 80
+    sharedConfig: false
+    podSecurityContext: # the image's user "nginx" is uid 101; runAsNonRoot needs a NUMERIC user to check
+      runAsNonRoot: true
+      runAsUser: 101
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+    probes:             # nginx starts in under a second: no startup probe. /health is answered by nginx itself
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: http
+        periodSeconds: 10
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: http
+        periodSeconds: 5
+
+# Single entry point: http://<host>/ -> frontend (which proxies /api/ to the gateway).
+# Needs an Ingress controller in the cluster (Traefik, k8s/traefik-values.yaml).
+ingress:
+  enabled: true
+  className: traefik
+  host: ""   # "" = any host name (localhost on kind). With a domain: shop.example.com
+
+# Databases: StatefulSets with one PersistentVolumeClaim each. Single replica = dev only
+# (production: an operator, or a managed service like RDS / Atlas / MSK -> enabled: false).
+mysql:
+  enabled: true
+  image: mysql:8.4
+  storage: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+mongo:
+  enabled: true
+  image: mongo:7
+  cacheSizeGB: "0.25"   # WiredTiger takes ~50% of the RAM by default: too much for the 768Mi limit
+  storage: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+
+kafka:
+  enabled: true
+  image: apache/kafka:3.8.0
+  heapOpts: "-Xms256m -Xmx384m"
+  storage: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 768Mi

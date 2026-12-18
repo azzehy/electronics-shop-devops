@@ -1,0 +1,18 @@
+# A Helm chart = a package of Kubernetes templates + default values. This one deploys the whole shop:
+# the 8 applications, MySQL, MongoDB, Kafka, the shared ConfigMap and the Ingress.
+#
+# NOT in the chart: the namespace and the Secret "shop-secrets" (created by k8s/create-secrets.sh from .env:
+# values files are committed to Git, passwords must never be), and the Ingress controller (Traefik, its own
+# chart, see k8s/traefik-values.yaml).
+#
+#   Install / upgrade:  helm upgrade --install shop helm/electronics-shop -n electronics-shop
+#   Preview the YAML:   helm template shop helm/electronics-shop -n electronics-shop
+#   History, rollback:  helm history shop -n electronics-shop  /  helm rollback shop <revision> -n electronics-shop
+apiVersion: v2
+name: electronics-shop
+description: Electronics Shop (Spring Boot microservices + Angular) with its databases, on Kubernetes
+type: application
+# Version of the CHART (the packaging): bump it when the templates change (Semantic Versioning).
+version: 0.1.0
+# Version of the APP. Here each image has its own tag (commit SHA) in values.yaml, so this is informative only.
+appVersion: "1.0.0"

@@ -1,0 +1,95 @@
+{{- /*
+The 8 applications from ONE template: a loop over .Values.services (sorted by name).
+Inside "range", "." is the current service, so the chart's root values are reached through "$".
+*/ -}}
+{{- range $name, $svc := .Values.services }}
+{{- if dig "enabled" true $svc }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "shop.labels" (dict "name" $name "root" $) | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "shop.podLabels" (dict "name" $name "root" $) | nindent 8 }}
+      {{- if dig "sharedConfig" true $svc }}
+      annotations:
+        # Env vars are read only at container start: when the ConfigMap changes, this hash changes,
+        # the pod template changes, and Kubernetes does a rolling restart. Without it: stale config.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+      {{- end }}
+    spec:
+      enableServiceLinks: false   # no injected KAFKA_PORT-style variables (they break the Kafka image)
+      {{- with $svc.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.image.registry }}/{{ $.Values.image.prefix }}{{ $name }}:{{ required (printf "services.%s.tag is required" $name) $svc.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ required (printf "services.%s.port is required" $name) $svc.port }}
+          {{- if dig "sharedConfig" true $svc }}
+          envFrom:
+            - configMapRef:
+                name: shop-config
+          {{- end }}
+          {{- if or $svc.env $svc.secretEnv $svc.optionalSecretEnv }}
+          env:
+            {{- range $key, $value := $svc.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- /* Secret keys one by one: each service only gets the secrets it uses (least privilege) */}}
+            {{- range $key, $secretKey := $svc.secretEnv }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: {{ $secretKey }}
+            {{- end }}
+            {{- range $key, $secretKey := $svc.optionalSecretEnv }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: {{ $secretKey }}
+                  optional: true
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml ($svc.resources | default $.Values.defaults.resources) | nindent 12 }}
+          {{- toYaml ($svc.probes | default $.Values.defaults.probes) | nindent 10 }}
+          securityContext:
+            {{- toYaml $.Values.defaults.containerSecurityContext | nindent 12 }}
+{{- if $svc.service }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "shop.labels" (dict "name" $name "root" $) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.servicePort | default $svc.port }}
+      targetPort: http
+{{- end }}
+{{- end }}
+{{- end }}
