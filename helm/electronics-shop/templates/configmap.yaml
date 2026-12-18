@@ -1,0 +1,12 @@
+{{- /* Non-secret settings shared by the services (envFrom). Values: .Values.sharedConfig */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "shop.labels" (dict "name" "shop-config" "root" $) | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.sharedConfig }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

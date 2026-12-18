@@ -1,16 +1,16 @@
-# Kafka (KRaft mode: no ZooKeeper) for Client, Commande and Notification.
-# Single broker that is also its own controller, like in docker compose.
-# Services connect to kafka:9092 (env var SPRING_KAFKA_BOOTSTRAP_SERVERS).
-#
-#   Apply:  kubectl apply -f k8s/kafka.yaml
----
+{{- /*
+Kafka in KRaft mode (no ZooKeeper): one pod is both broker and controller.
+The apache/kafka image turns every KAFKA_* env var into a setting: hence enableServiceLinks: false,
+otherwise Kubernetes would inject KAFKA_PORT=tcp://... and break the startup.
+*/ -}}
+{{- if .Values.kafka.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
   name: kafka
-  namespace: electronics-shop
+  namespace: {{ .Release.Namespace }}
   labels:
-    app: kafka
+    {{- include "shop.labels" (dict "name" "kafka" "root" $) | nindent 4 }}
 spec:
   clusterIP: None
   selector:
@@ -23,9 +23,9 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: kafka
-  namespace: electronics-shop
+  namespace: {{ .Release.Namespace }}
   labels:
-    app: kafka
+    {{- include "shop.labels" (dict "name" "kafka" "root" $) | nindent 4 }}
 spec:
   serviceName: kafka
   replicas: 1
@@ -35,16 +35,12 @@ spec:
   template:
     metadata:
       labels:
-        app: kafka
+        {{- include "shop.podLabels" (dict "name" "kafka" "root" $) | nindent 8 }}
     spec:
-      # IMPORTANT. By default Kubernetes injects variables for every Service of the namespace into each pod,
-      # e.g. KAFKA_PORT=tcp://10.96.x.x:9092 for the Service named "kafka". The Kafka image turns every
-      # KAFKA_* variable into a broker setting, so it would receive a bogus "port" setting and break.
-      # Pods find Services through DNS anyway, so these legacy variables are not needed.
       enableServiceLinks: false
       containers:
         - name: kafka
-          image: apache/kafka:3.8.0
+          image: {{ .Values.kafka.image }}
           ports:
             - name: broker
               containerPort: 9092
@@ -55,11 +51,9 @@ spec:
               value: "1"
             - name: KAFKA_PROCESS_ROLES
               value: broker,controller
-            # Listen on 9092 (clients) and 9093 (controller, internal to Kafka)
             - name: KAFKA_LISTENERS
               value: PLAINTEXT://:9092,CONTROLLER://:9093
-            # The address Kafka tells clients to use: the Service name. Wrong value here is the #1 Kafka bug
-            # (clients connect once, then get redirected to an address they can't reach).
+            # The address given to clients: must be the Service name, not the pod IP
             - name: KAFKA_ADVERTISED_LISTENERS
               value: PLAINTEXT://kafka:9092
             - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
@@ -68,7 +62,7 @@ spec:
               value: CONTROLLER
             - name: KAFKA_CONTROLLER_QUORUM_VOTERS
               value: 1@localhost:9093
-            # One broker: internal topics can't be replicated 3 times
+            # 1 broker: internal topics can't have the default 3 replicas
             - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
               value: "1"
             - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
@@ -77,21 +71,15 @@ spec:
               value: "1"
             - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
               value: "0"
-            # Store messages on the persistent volume (default is /tmp, lost at every restart)
             - name: KAFKA_LOG_DIRS
               value: /var/lib/kafka/data
-            # The image defaults to a 1 GB heap; keep it inside the container limit
             - name: KAFKA_HEAP_OPTS
-              value: "-Xms256m -Xmx384m"
+              value: {{ .Values.kafka.heapOpts | quote }}
           volumeMounts:
             - name: data
               mountPath: /var/lib/kafka/data
           resources:
-            requests:
-              cpu: 100m
-              memory: 512Mi
-            limits:
-              memory: 768Mi
+            {{- toYaml .Values.kafka.resources | nindent 12 }}
           startupProbe:
             tcpSocket:
               port: broker
@@ -101,7 +89,6 @@ spec:
             tcpSocket:
               port: broker
             periodSeconds: 10
-          # Ready = the broker answers a real Kafka API request (same check as the compose healthcheck)
           readinessProbe:
             exec:
               command: ["sh", "-c", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
@@ -114,4 +101,5 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 2Gi
+            storage: {{ .Values.kafka.storage }}
+{{- end }}

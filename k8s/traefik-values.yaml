@@ -3,7 +3,7 @@
 #
 # Why Traefik and not ingress-nginx? The community ingress-nginx controller was retired in March 2026
 # (no more security fixes). Traefik is maintained and reads the standard Kubernetes "Ingress" object,
-# so k8s/frontend.yaml doesn't depend on it. It also supports Gateway API, the successor of Ingress.
+# so the chart's Ingress (helm/electronics-shop/templates/ingress.yaml) doesn't depend on it. It also supports Gateway API, the successor of Ingress.
 #
 #   Install / upgrade (same command, idempotent):
 #     helm repo add traefik https://traefik.github.io/charts
@@ -34,7 +34,7 @@ tolerations:
     effect: NoSchedule
 
 # The chart already creates an IngressClass "traefik" marked as the cluster default: Ingress objects
-# without ingressClassName use it. frontend.yaml names it anyway (explicit is better).
+# without ingressClassName use it. The chart names it anyway (explicit is better).
 
 resources:
   requests:

@@ -1,15 +1,12 @@
-# MongoDB for Produit. Same pattern as MySQL: StatefulSet + headless Service + own volume.
-# No authentication, like in docker compose (only reachable inside the cluster: ClusterIP, no Ingress).
-#
-#   Apply:  kubectl apply -f k8s/mongo.yaml
----
+{{- /* MongoDB for the Produit service. Same pattern as mysql.yaml. No authentication: dev only. */ -}}
+{{- if .Values.mongo.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
   name: mongo
-  namespace: electronics-shop
+  namespace: {{ .Release.Namespace }}
   labels:
-    app: mongo
+    {{- include "shop.labels" (dict "name" "mongo" "root" $) | nindent 4 }}
 spec:
   clusterIP: None
   selector:
@@ -22,9 +19,9 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: mongo
-  namespace: electronics-shop
+  namespace: {{ .Release.Namespace }}
   labels:
-    app: mongo
+    {{- include "shop.labels" (dict "name" "mongo" "root" $) | nindent 4 }}
 spec:
   serviceName: mongo
   replicas: 1
@@ -34,13 +31,13 @@ spec:
   template:
     metadata:
       labels:
-        app: mongo
+        {{- include "shop.podLabels" (dict "name" "mongo" "root" $) | nindent 8 }}
     spec:
+      enableServiceLinks: false
       containers:
         - name: mongo
-          image: mongo:7
-          # MongoDB sizes its cache from the machine's RAM; cap it so it fits the container limit
-          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          image: {{ .Values.mongo.image }}
+          args: ["--wiredTigerCacheSizeGB", {{ .Values.mongo.cacheSizeGB | quote }}]
           ports:
             - name: mongo
               containerPort: 27017
@@ -48,13 +45,7 @@ spec:
             - name: data
               mountPath: /data/db
           resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              memory: 768Mi
-          # Liveness: a cheap TCP check. Readiness: a real "ping" command (mongosh is slow to start,
-          # so it isn't used every 10 s for liveness).
+            {{- toYaml .Values.mongo.resources | nindent 12 }}
           startupProbe:
             tcpSocket:
               port: mongo
@@ -64,11 +55,12 @@ spec:
             tcpSocket:
               port: mongo
             periodSeconds: 10
+          # mongosh is a Node.js program: slow to start on a busy node, hence the long timeout
           readinessProbe:
             exec:
               command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
             periodSeconds: 15
-            timeoutSeconds: 20         # mongosh (a Node.js program) can take >10 s when the node is busy
+            timeoutSeconds: 20
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -76,4 +68,5 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 2Gi
+            storage: {{ .Values.mongo.storage }}
+{{- end }}

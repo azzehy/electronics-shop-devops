@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Values of the electronics-shop chart (checked by helm install/upgrade/lint/template)",
+  "type": "object",
+  "required": ["image", "secretName", "services"],
+  "properties": {
+    "secretName": { "type": "string", "minLength": 1 },
+    "services": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["tag", "port"],
+        "properties": {
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Image tag. Must be QUOTED in YAML: an all-digit SHA (4208761) would otherwise be a number."
+          },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "servicePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "replicas": { "type": "integer", "minimum": 0 },
+          "enabled": { "type": "boolean" },
+          "service": { "type": "boolean" },
+          "sharedConfig": { "type": "boolean" },
+          "env": { "type": "object", "additionalProperties": { "type": "string" } },
+          "secretEnv": { "type": "object", "additionalProperties": { "type": "string" } },
+          "optionalSecretEnv": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

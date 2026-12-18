@@ -1,0 +1,14 @@
+Electronics Shop: release "{{ .Release.Name }}" (revision {{ .Release.Revision }}) in namespace "{{ .Release.Namespace }}".
+
+{{- if .Values.ingress.enabled }}
+
+Open the shop: http://{{ .Values.ingress.host | default "localhost:8000" }}
+{{- end }}
+
+Watch the pods start (the Spring services need 1-3 minutes):
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+Needs the Secret "{{ .Values.secretName }}" (k8s/create-secrets.sh) and an Ingress controller (k8s/traefik-values.yaml).
+History and rollback:
+  helm history {{ .Release.Name }} -n {{ .Release.Namespace }}
+  helm rollback {{ .Release.Name }} <revision> -n {{ .Release.Namespace }}
