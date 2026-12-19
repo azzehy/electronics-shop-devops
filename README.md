@@ -59,7 +59,7 @@ The application follows a **Spring Cloud microservices architecture** composed o
 ---
 
 ### Commande Service
-- Places orders: reserves the stock in Catalogue (all items or none), saves the order, publishes a `commande_etablie` event to Kafka
+- Places orders: reads the real prices from Produit (the browser's prices are never trusted), reserves the stock in Catalogue (all items or none), saves the order, publishes a `commande_etablie` event to Kafka
 - Honest errors: `409` when an item is out of stock (with the products concerned), `503` when the stock cannot be checked, `400` for an invalid order
 - Circuit breaker (Resilience4j) on the Catalogue call; "out of stock" answers do not trip it
 - If saving the order fails, the reserved stock is released (compensation)
