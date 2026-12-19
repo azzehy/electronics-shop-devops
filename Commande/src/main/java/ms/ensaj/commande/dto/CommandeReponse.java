@@ -1,5 +1,10 @@
 package ms.ensaj.commande.dto;
 
-/** Answer to a successful order (201): the order number lets the user and support find it. */
-public record CommandeReponse(String numCommande, String message) {
+import java.math.BigDecimal;
+
+/**
+ * Answer to a successful order (201): the order number lets the user and support find it,
+ * and the total is what the SERVER charged (computed from Produit's prices).
+ */
+public record CommandeReponse(String numCommande, BigDecimal total, String message) {
 }

@@ -24,11 +24,36 @@ public class ApiExceptionHandler {
         return problem;
     }
 
-    @ExceptionHandler({CatalogueIndisponibleException.class, CallNotPermittedException.class})
+    @ExceptionHandler(ProduitInconnuException.class)
+    public ProblemDetail produitInconnu(ProduitInconnuException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setTitle("Produit inconnu");
+        problem.setProperty("skuCodes", e.getSkuCodes());
+        return problem;
+    }
+
+    @ExceptionHandler(ProduitIndisponibleException.class)
+    public ProblemDetail produitIndisponible() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Impossible de lire les prix pour le moment. Votre commande n'a pas été passée.");
+        problem.setTitle("Service produit indisponible");
+        return problem;
+    }
+
+    @ExceptionHandler(CatalogueIndisponibleException.class)
     public ProblemDetail catalogueIndisponible() {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
                 "Impossible de vérifier le stock pour le moment. Votre commande n'a pas été passée.");
         problem.setTitle("Service catalogue indisponible");
+        return problem;
+    }
+
+    /** A circuit breaker is open (Catalogue or Produit failed too often): reject at once. */
+    @ExceptionHandler(CallNotPermittedException.class)
+    public ProblemDetail disjoncteurOuvert(CallNotPermittedException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Service temporairement indisponible. Votre commande n'a pas été passée.");
+        problem.setTitle("Service indisponible");
         return problem;
     }
 }
