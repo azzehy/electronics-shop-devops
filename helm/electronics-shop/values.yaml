@@ -101,7 +101,7 @@ services:
     port: 8088
 
   commande:
-    tag: "db60690"
+    tag: "3f26abb"
     port: 8081
     env:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/service-commande?createDatabaseIfNotExist=true
@@ -117,7 +117,7 @@ services:
       MAIL_PASSWORD: MAIL_PASSWORD
 
   produit:
-    tag: "b0e8541"
+    tag: "3f26abb"
     port: 8090
     env:
       SPRING_MONGODB_HOST: mongo
@@ -128,7 +128,7 @@ services:
 
   # nginx: Angular files + proxy of /api/ to the gateway (see electronics-shop-frontend/nginx.conf)
   frontend:
-    tag: "db60690"
+    tag: "3f26abb"
     # Two copies: a pod dying or a rolling update never takes the page down.
     # nginx uses ~5 Mi, so the second copy costs almost nothing.
     # (First change deployed by Argo CD: merge the PR, Argo applies it.)
