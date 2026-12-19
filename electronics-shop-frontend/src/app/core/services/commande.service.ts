@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { CommandeRequest } from '../models/commande';
+import { CommandeReponse, CommandeRequest } from '../models/commande';
 import { environment } from '../../../environments/environment';
 
 @Injectable({
@@ -10,17 +10,15 @@ import { environment } from '../../../environments/environment';
 export class CommandeService {
 
   private baseUrl = environment.apiUrl;
-  
-
 
   constructor(private http: HttpClient) {}
 
-  passerCommande(commande: CommandeRequest): Observable<any> {
-    
-    return this.http.post(
-      `${this.baseUrl}/SERVICE-COMMANDE/api/commande`,
-      commande,
-      { responseType: 'text' }
-    );
+  /**
+   * 201 + order number on success. Errors arrive as real HTTP errors:
+   * 409 = not enough stock (body.skuCodes lists the products), 503 = stock check unavailable,
+   * 400 = invalid order.
+   */
+  passerCommande(commande: CommandeRequest): Observable<CommandeReponse> {
+    return this.http.post<CommandeReponse>(`${this.baseUrl}/SERVICE-COMMANDE/api/commande`, commande);
   }
 }

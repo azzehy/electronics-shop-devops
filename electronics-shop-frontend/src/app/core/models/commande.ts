@@ -6,3 +6,9 @@ export interface CommandeRequest {
   prenom: string;
   email: string;
 }
+
+/** 201 answer of Commande: the order number of the placed order. */
+export interface CommandeReponse {
+  numCommande: string;
+  message: string;
+}

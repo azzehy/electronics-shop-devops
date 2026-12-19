@@ -65,6 +65,13 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.PUT, "/PRODUIT/**").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.DELETE, "/PRODUIT/**").hasRole("ADMIN")
 
+                        // stock: reservations are internal (Commande calls Catalogue directly, never
+                        // through here): nobody may reserve or release stock from outside, not even an admin
+                        .pathMatchers("/SERVICE-CATALOGUE/api/catalogue/reservations/**").denyAll()
+                        // anyone can see what is in stock; only an admin can change it
+                        .pathMatchers(HttpMethod.GET, "/SERVICE-CATALOGUE/api/catalogue").permitAll()
+                        .pathMatchers("/SERVICE-CATALOGUE/**").hasRole("ADMIN")
+
                         // health/info are public (Docker, Kubernetes, monitoring);
                         // other actuator endpoints (env, heapdump...) can leak secrets: admin only
                         .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()

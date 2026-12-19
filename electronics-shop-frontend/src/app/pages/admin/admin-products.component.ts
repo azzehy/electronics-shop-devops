@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ProductService } from '../../core/services/product.service';
+import { StockService } from '../../core/services/stock.service';
 import { Produit } from '../../core/models/product';
 
 interface ProductForm {
@@ -32,7 +33,11 @@ export class AdminProductsComponent implements OnInit {
   editingId: string | null = null;
   draft: ProductForm = { libelle: '', description: '', prix: null };
 
-  constructor(private productService: ProductService) {}
+  // Stock per product id (Catalogue service), and the value typed in each row's stock field
+  stock: Record<string, number | undefined> = {};
+  stockDraft: Record<string, number | null> = {};
+
+  constructor(private productService: ProductService, private stockService: StockService) {}
 
   ngOnInit(): void {
     this.load();
@@ -41,8 +46,33 @@ export class AdminProductsComponent implements OnInit {
   load(): void {
     this.loading = true;
     this.productService.getProducts().subscribe({
-      next: (data) => { this.products = data; this.loading = false; },
+      next: (data) => { this.products = data; this.loading = false; this.loadStock(); },
       error: () => { this.error = 'Could not load products'; this.loading = false; }
+    });
+  }
+
+  /** A product with no stock row yet shows 0: it cannot be ordered until the admin sets a quantity. */
+  loadStock(): void {
+    this.stockService.getStock(this.products.map(p => p.id)).subscribe({
+      next: (rows) => {
+        this.stock = {};
+        rows.forEach(r => this.stock[r.skuCode] = r.quantite);
+        this.products.forEach(p => this.stockDraft[p.id] = this.stock[p.id] ?? 0);
+      },
+      error: () => this.error = 'Could not load the stock'
+    });
+  }
+
+  saveStock(p: Produit): void {
+    const quantite = this.stockDraft[p.id];
+    if (quantite === null || quantite === undefined || !Number.isInteger(quantite) || quantite < 0) {
+      this.error = 'Stock must be a whole number, 0 or more';
+      return;
+    }
+    this.clearMessages();
+    this.stockService.setStock(p.id, quantite).subscribe({
+      next: (row) => { this.stock[p.id] = row.quantite; this.message = `Stock of "${p.libelle}" set to ${row.quantite}`; },
+      error: (err) => this.error = this.describe(err, 'Could not update the stock')
     });
   }
 
