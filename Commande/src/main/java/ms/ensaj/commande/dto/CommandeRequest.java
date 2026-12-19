@@ -1,15 +1,26 @@
 package ms.ensaj.commande.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+
 import java.util.List;
 
-
+/** An order as sent by the frontend. Invalid input is rejected with 400 before any stock is touched. */
 public class CommandeRequest {
-    private List<ArticleLigneCommandeDto> articleLigneCommandeDtoList;
+
+    @NotEmpty
+    private List<@Valid ArticleLigneCommandeDto> articleLigneCommandeDtoList;
+
+    @NotBlank
     private String nom;
+
+    @NotBlank
     private String prenom;
+
+    @NotBlank
+    @Email
     private String email;
 
     public CommandeRequest() {
@@ -20,6 +31,10 @@ public class CommandeRequest {
         this.nom = nom;
         this.prenom = prenom;
         this.email = email;
+    }
+
+    public List<ArticleLigneCommandeDto> getArticleLigneCommandeDtoList() {
+        return articleLigneCommandeDtoList;
     }
 
     public String getNom() {
@@ -34,6 +49,10 @@ public class CommandeRequest {
         return email;
     }
 
+    public void setArticleLigneCommandeDtoList(List<ArticleLigneCommandeDto> articleLigneCommandeDtoList) {
+        this.articleLigneCommandeDtoList = articleLigneCommandeDtoList;
+    }
+
     public void setNom(String nom) {
         this.nom = nom;
     }
@@ -44,17 +63,5 @@ public class CommandeRequest {
 
     public void setEmail(String email) {
         this.email = email;
-    }
-
-    public CommandeRequest(List<ArticleLigneCommandeDto> articleLigneCommandeDtoList) {
-        this.articleLigneCommandeDtoList = articleLigneCommandeDtoList;
-    }
-
-    public List<ArticleLigneCommandeDto> getArticleLigneCommandeDtoList() {
-        return articleLigneCommandeDtoList;
-    }
-
-    public void setArticleLigneCommandeDtoList(List<ArticleLigneCommandeDto> articleLigneCommandeDtoList) {
-        this.articleLigneCommandeDtoList = articleLigneCommandeDtoList;
     }
 }

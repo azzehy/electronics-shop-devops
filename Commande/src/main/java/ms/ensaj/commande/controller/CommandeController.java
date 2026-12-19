@@ -1,11 +1,9 @@
 package ms.ensaj.commande.controller;
 
-
-import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import lombok.RequiredArgsConstructor;
+import jakarta.validation.Valid;
+import ms.ensaj.commande.dto.CommandeReponse;
 import ms.ensaj.commande.dto.CommandeRequest;
 import ms.ensaj.commande.service.CommandeService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,16 +17,14 @@ public class CommandeController {
         this.commandeService = commandeService;
     }
 
+    /**
+     * 201 + order number on success. Errors are real HTTP errors (see ApiExceptionHandler):
+     * the old @CircuitBreaker fallback here turned EVERY exception, even "out of stock",
+     * into "201 Created". The circuit breaker now sits on the Catalogue call only.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @CircuitBreaker(name = "catalogue", fallbackMethod = "fallbackMethod")
-    public String etablirCommande(@RequestBody CommandeRequest commandeRequest) {
-        commandeService.etablirCommande(commandeRequest);
-        return "Commande etablie avec succès";
-    }
-
-    // Update fallback signature to accept Throwable instead of RuntimeException
-    public String fallbackMethod(CommandeRequest commandeRequest, Throwable throwable) {
-        return "Problème de connexion avec le service catalogue. Veuillez réessayer plus tard.";
+    public CommandeReponse etablirCommande(@Valid @RequestBody CommandeRequest commandeRequest) {
+        return commandeService.etablirCommande(commandeRequest);
     }
 }

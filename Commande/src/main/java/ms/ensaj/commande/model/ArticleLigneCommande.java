@@ -11,16 +11,18 @@ public class ArticleLigneCommande {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    //Stok keeping Unit (unité de gestion des stocks):.
-    private String skucode;
+    // Stock Keeping Unit = the product's id. The Java name follows the API (skuCode);
+    // the column keeps its old name so existing orders stay readable.
+    @Column(name = "skucode")
+    private String skuCode;
     private BigDecimal prix;
     private Integer quantite;
 
     public ArticleLigneCommande() {
     }
 
-    public ArticleLigneCommande(String skucode, BigDecimal prix, Integer quantite) {
-        this.skucode = skucode;
+    public ArticleLigneCommande(String skuCode, BigDecimal prix, Integer quantite) {
+        this.skuCode = skuCode;
         this.prix = prix;
         this.quantite = quantite;
     }
@@ -29,8 +31,8 @@ public class ArticleLigneCommande {
         return id;
     }
 
-    public String getSkucode() {
-        return skucode;
+    public String getSkuCode() {
+        return skuCode;
     }
 
 
@@ -42,8 +44,8 @@ public class ArticleLigneCommande {
         return prix;
     }
 
-    public void setSkucode(String skucode) {
-        this.skucode = skucode;
+    public void setSkuCode(String skuCode) {
+        this.skuCode = skuCode;
     }
 
     public void setPrix(BigDecimal prix) {
