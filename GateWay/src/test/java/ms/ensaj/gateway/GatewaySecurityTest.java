@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -36,6 +37,9 @@ class GatewaySecurityTest {
 
     @Value("${jwt.secret}")
     String secret;
+
+    @Value("${local.server.port}")
+    int port;
 
     /** Builds a token exactly like the Auth service does, signed with the same secret. */
     private String token(String role, String signingSecret, Instant expiresAt) {
@@ -128,6 +132,46 @@ class GatewaySecurityTest {
         assertThat(status(client.post().uri("/SERVICE-COMMANDE/api/commande"))).isEqualTo(401);
         assertThat(status(client.post().uri("/SERVICE-COMMANDE/api/commande")
                 .header("Authorization", "Bearer " + userToken()))).isEqualTo(404);
+    }
+
+    // ---------- stock (Catalogue) ----------
+
+    @Test
+    void readingStockNeedsNoToken() {
+        assertThat(status(client.get().uri("/SERVICE-CATALOGUE/api/catalogue?skuCode=p1"))).isEqualTo(404);
+    }
+
+    @Test
+    void settingStockIsAdminOnly() {
+        assertThat(status(client.put().uri("/SERVICE-CATALOGUE/api/catalogue/p1/stock"))).isEqualTo(401);
+        assertThat(status(client.put().uri("/SERVICE-CATALOGUE/api/catalogue/p1/stock")
+                .header("Authorization", "Bearer " + userToken()))).isEqualTo(403);
+        assertThat(status(client.put().uri("/SERVICE-CATALOGUE/api/catalogue/p1/stock")
+                .header("Authorization", "Bearer " + adminToken()))).isEqualTo(404);
+    }
+
+    @Test
+    void reservingOrReleasingStockIsBlockedForEveryone() {
+        // only Commande may do this, from inside the network: even an admin is refused here
+        for (String path : List.of("/SERVICE-CATALOGUE/api/catalogue/reservations",
+                "/SERVICE-CATALOGUE/api/catalogue/reservations/c1/liberation")) {
+            assertThat(status(client.post().uri(path).header("Authorization", "Bearer " + userToken())))
+                    .isEqualTo(403);
+            assertThat(status(client.post().uri(path).header("Authorization", "Bearer " + adminToken())))
+                    .isEqualTo(403);
+        }
+    }
+
+    @Test
+    void pathTricksCannotReachReservations() {
+        // trailing slash, double slash, encoded slash: all must stay blocked
+        String admin = "Bearer " + adminToken();
+        assertThat(status(client.post().uri("/SERVICE-CATALOGUE/api/catalogue/reservations/").header("Authorization", admin)))
+                .isIn(400, 403);
+        assertThat(status(client.post().uri("/SERVICE-CATALOGUE/api//catalogue/reservations").header("Authorization", admin)))
+                .isIn(400, 403);
+        assertThat(status(client.post().uri(URI.create("http://localhost:" + port + "/SERVICE-CATALOGUE/api/catalogue%2Freservations")).header("Authorization", admin)))
+                .isIn(400, 403);
     }
 
     @Test
