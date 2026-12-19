@@ -66,6 +66,12 @@ public class ProduitService {
 
         return produits.stream().map(this::mapToProduitResponse).toList();
     }
+    public List<ProduitResponse> getProduits(List<String> ids) {
+        List<ProduitResponse> produits = new java.util.ArrayList<>();
+        produitRepository.findAllById(ids).forEach(p -> produits.add(mapToProduitResponse(p)));
+        return produits;
+    }
+
     private ProduitResponse mapToProduitResponse(Produit produit) {
         return new ProduitResponse(
             produit.getId(),
