@@ -52,18 +52,24 @@ The application follows a **Spring Cloud microservices architecture** composed o
 ### API Gateway
 - Single entry point for all frontend requests
 - Routes traffic to backend microservices
-- Validates JWT tokens and enforces role-based access (only ADMIN can manage products)
-- Implements circuit breaker and fault tolerance
+- Validates JWT tokens and enforces role-based access (only ADMIN can manage products and stock)
+- Blocks the internal stock-reservation endpoints from outside, even for admins
 - Simplifies frontend-backend communication
 
 ---
 
 ### Commande Service
-- Manages customer orders
-- Handles order creation, retrieval, and lifecycle
-- Communicates with Product and Client services
-- Exposes secured REST APIs
-- Fully monitored via Spring Boot Actuator and Micrometer
+- Places orders: reserves the stock in Catalogue (all items or none), saves the order, publishes a `commande_etablie` event to Kafka
+- Honest errors: `409` when an item is out of stock (with the products concerned), `503` when the stock cannot be checked, `400` for an invalid order
+- Circuit breaker (Resilience4j) on the Catalogue call; "out of stock" answers do not trip it
+- If saving the order fails, the reserved stock is released (compensation)
+
+---
+
+### Catalogue Service
+- Stock per product (keyed by the product id), set by an admin
+- Reserves stock with a conditional SQL update, so two orders can never take the last unit twice
+- Reservations are idempotent per order number (safe to retry), and can be released
 
 ---
 
@@ -83,12 +89,6 @@ The application follows a **Spring Cloud microservices architecture** composed o
 
 ---
 
-### Catalogue Service
-- Provides product listing and search functionalities
-- Aggregates product data for frontend display
-- Optimized for read operations
-
----
 
 ### Notification Service (Kafka-based)
 - Handles asynchronous notifications
