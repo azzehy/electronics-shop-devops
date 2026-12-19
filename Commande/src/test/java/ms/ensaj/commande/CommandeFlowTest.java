@@ -29,8 +29,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,8 +44,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 
 /**
- * The order flow through real HTTP, a real MySQL, and a FAKE Catalogue whose answer each test
- * chooses (200 / 409 / 500). The stock rules themselves are tested in the Catalogue module;
+ * The order flow through real HTTP, a real MySQL, and a FAKE Catalogue + Produit whose answers
+ * each test chooses (prices, 200 / 409 / 500). The stock rules themselves are tested in the Catalogue module;
  * here we test what Commande does with each answer.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -57,7 +61,10 @@ class CommandeFlowTest {
     static final HttpServer catalogue;
     static volatile int statutReservation;
     static volatile String corpsReponse;
-    static final List<String> appels = new CopyOnWriteArrayList<>();   // "path body" of each call
+    static final List<String> appels = new CopyOnWriteArrayList<>();   // "path body" of each Catalogue call
+    // ----- fake Produit: the server-side prices -----
+    static final Map<String, String> prixProduits = new ConcurrentHashMap<>();
+    static volatile int statutProduit;
 
     static {
         try {
@@ -77,6 +84,24 @@ class CommandeFlowTest {
             }
             exchange.close();
         });
+        catalogue.createContext("/api/produit", exchange -> {
+            String query = exchange.getRequestURI().getQuery();
+            List<String> ids = query == null ? List.of() : java.util.Arrays.stream(query.split("&"))
+                    .filter(param -> param.startsWith("id="))
+                    .map(param -> param.substring(3))
+                    .toList();
+            String json = ids.stream()
+                    .filter(prixProduits::containsKey)
+                    .map(id -> "{\"id\":\"" + id + "\",\"libelle\":\"x\",\"prix\":" + prixProduits.get(id) + "}")
+                    .collect(Collectors.joining(",", "[", "]"));
+            byte[] corps = (statutProduit == 200 ? json : "").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(statutProduit, corps.length == 0 ? -1 : corps.length);
+            if (corps.length > 0) {
+                exchange.getResponseBody().write(corps);
+            }
+            exchange.close();
+        });
         catalogue.start();
     }
 
@@ -84,6 +109,8 @@ class CommandeFlowTest {
     @DynamicPropertySource
     static void catalogueFactice(DynamicPropertyRegistry registry) {
         registry.add("spring.cloud.discovery.client.simple.instances.service-catalogue[0].uri",
+                () -> "http://localhost:" + catalogue.getAddress().getPort());
+        registry.add("spring.cloud.discovery.client.simple.instances.produit[0].uri",
                 () -> "http://localhost:" + catalogue.getAddress().getPort());
     }
 
@@ -104,8 +131,12 @@ class CommandeFlowTest {
         statutReservation = 200;
         corpsReponse = "";
         appels.clear();
+        statutProduit = 200;
+        prixProduits.clear();
+        prixProduits.put("p1", "999.0");   // the real price, on the server
         commandes.deleteAll();
         disjoncteurs.circuitBreaker("catalogue").reset();
+        disjoncteurs.circuitBreaker("produit").reset();
     }
 
     private HttpResponse<String> commander(String articlesJson) throws Exception {
@@ -118,7 +149,8 @@ class CommandeFlowTest {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private static final String UN_ARTICLE = "[{\"skuCode\":\"p1\",\"prix\":100,\"quantite\":2}]";
+    // The browser claims a price of 1. The real price is 999: the server must ignore the claim.
+    private static final String UN_ARTICLE = "[{\"skuCode\":\"p1\",\"prix\":1,\"quantite\":2}]";
 
     // ---------- success ----------
 
@@ -127,7 +159,7 @@ class CommandeFlowTest {
         HttpResponse<String> reponse = commander(UN_ARTICLE);
 
         assertThat(reponse.statusCode()).isEqualTo(201);
-        assertThat(reponse.body()).contains("numCommande");
+        assertThat(reponse.body()).contains("numCommande", "\"total\":1998");   // 2 x 999, not 2 x 1
         assertThat(commandes.count()).isEqualTo(1);
         // the SKU reached the database (it used to be lost: "skuCode" vs "skucode")
         assertThat(jdbc.queryForObject("select skucode from t_article_commande", String.class)).isEqualTo("p1");
@@ -136,6 +168,35 @@ class CommandeFlowTest {
                 .startsWith("/api/catalogue/reservations ")
                 .contains("\"skuCode\":\"p1\"", "\"quantite\":2");
         verify(kafka).send(eq("commande_etablie"), any(CommandeEtablieEvent.class));
+    }
+
+    // ---------- prices ----------
+
+    @Test
+    void lePrixEnregistreEstCeluiDuServeurPasCeluiDuNavigateur() throws Exception {
+        assertThat(commander(UN_ARTICLE).statusCode()).isEqualTo(201);
+        assertThat(jdbc.queryForObject("select prix from t_article_commande", BigDecimal.class))
+                .isEqualByComparingTo("999");
+    }
+
+    @Test
+    void produitInconnuRepond409SansToucherAuStock() throws Exception {
+        HttpResponse<String> reponse = commander("[{\"skuCode\":\"fantome\",\"quantite\":1}]");
+
+        assertThat(reponse.statusCode()).isEqualTo(409);
+        assertThat(reponse.body()).contains("Produit inconnu", "\"skuCodes\":[\"fantome\"]");
+        assertThat(appels).isEmpty();   // prices are checked before any stock is reserved
+        assertThat(commandes.count()).isZero();
+    }
+
+    @Test
+    void produitEnPanneRepond503SansToucherAuStock() throws Exception {
+        statutProduit = 500;
+
+        assertThat(commander(UN_ARTICLE).statusCode()).isEqualTo(503);
+        assertThat(appels).isEmpty();
+        assertThat(commandes.count()).isZero();
+        verify(kafka, never()).send(anyString(), any());
     }
 
     // ---------- stock refused ----------

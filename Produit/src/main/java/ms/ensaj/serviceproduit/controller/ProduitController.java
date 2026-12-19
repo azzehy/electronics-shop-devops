@@ -56,6 +56,16 @@ public class ProduitController {
         return produitService.getAllProduit();
     }
 
+    /**
+     * GET /api/produit?id=a&id=b : only these products (unknown ids are simply absent).
+     * Used by Commande to read the REAL prices when an order is placed, instead of trusting
+     * the prices sent by the browser.
+     */
+    @GetMapping(params = "id")
+    public List<ProduitResponse> getProduits(@RequestParam("id") List<String> ids) {
+        return produitService.getProduits(ids);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public void deleteProduit(@PathVariable String id) {

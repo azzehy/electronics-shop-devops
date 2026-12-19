@@ -54,7 +54,7 @@ export class CheckoutComponent {
         this.loading = false;
         this.cartService.clearCart();
         this.router.navigate(['/products']);
-        alert(`Order placed ✅ (n° ${res.numCommande}). A confirmation e-mail is on its way.`);
+        alert(`Order placed ✅ (n° ${res.numCommande}, total ${res.total} MAD). A confirmation e-mail is on its way.`);
       },
       error: (err: HttpErrorResponse) => {
         // Any error: the order was NOT placed, so the cart is kept and the user is told why.
@@ -71,12 +71,15 @@ export class CheckoutComponent {
         const names = this.cartService.getCartItems()
           .filter(item => skuCodes.includes(item.product.id))
           .map(item => item.product.libelle);
+        if (err.error?.title === 'Produit inconnu') {
+          return `No longer sold: ${names.join(', ') || 'an item in your cart'}. Please remove it from your cart.`;
+        }
         return names.length
           ? `Not enough stock for: ${names.join(', ')}. Lower the quantity or remove it from your cart.`
           : 'Some items are no longer in stock. Please review your cart.';
       }
       case 503:
-        return 'We cannot check the stock right now. Your order was NOT placed, please try again in a moment.';
+        return 'The shop cannot confirm prices or stock right now. Your order was NOT placed, please try again in a moment.';
       case 400:
         return 'This order is not valid (empty cart or wrong quantity).';
       case 401:

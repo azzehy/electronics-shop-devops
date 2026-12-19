@@ -67,6 +67,19 @@ class ProduitApplicationTests {
     }
 
     @Test
+    void productsCanBeFetchedByIdAndUnknownIdsAreLeftOut() throws Exception {
+        createProduct("TV", "5000");
+        String id = repository.findAll().get(0).getId();
+
+        // what Commande calls to get the real price of each ordered product
+        mvc.perform(get("/api/produit").param("id", id).param("id", "does-not-exist"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].prix").value(5000.0));
+    }
+
+    @Test
     void aProductCanBeUpdated() throws Exception {
         createProduct("Laptop", "8000");
         String id = repository.findAll().get(0).getId();

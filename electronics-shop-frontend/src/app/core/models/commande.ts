@@ -10,5 +10,6 @@ export interface CommandeRequest {
 /** 201 answer of Commande: the order number of the placed order. */
 export interface CommandeReponse {
   numCommande: string;
+  total: number;      // what the server charged, from its own prices
   message: string;
 }

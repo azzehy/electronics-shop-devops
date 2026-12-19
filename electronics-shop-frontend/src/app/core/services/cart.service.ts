@@ -72,7 +72,6 @@ export class CartService {
   buildArticleCommandeList(): ArticleLigneCommande[] {
     return this.cartItems.map(item => ({
       skuCode: item.product.id,
-      prix: item.product.prix,
       quantite: item.quantity
     }));
   }
