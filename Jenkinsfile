@@ -198,13 +198,13 @@ pipeline {
 // ---------- helpers ----------
 
 def backendServices() {
-    return ['Auth', 'Catalogue', 'Client', 'Commande', 'Eureka-Server', 'GateWay', 'Notification', 'Produit']
+    return ['Auth', 'Catalogue', 'Commande', 'Eureka-Server', 'GateWay', 'Notification', 'Produit']
 }
 
 /** Folder name -> image name (same names as docker-compose.yml) */
 def imageName(String folder) {
     def names = [
-        'Auth': 'auth', 'Catalogue': 'catalogue', 'Client': 'client', 'Commande': 'commande',
+        'Auth': 'auth', 'Catalogue': 'catalogue', 'Commande': 'commande',
         'Eureka-Server': 'eureka', 'GateWay': 'gateway', 'Notification': 'notification',
         'Produit': 'produit', 'electronics-shop-frontend': 'frontend'
     ]

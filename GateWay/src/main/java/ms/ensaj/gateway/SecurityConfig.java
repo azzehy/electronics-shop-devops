@@ -77,7 +77,7 @@ public class SecurityConfig {
                         .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .pathMatchers("/actuator/**").hasRole("ADMIN")
 
-                        // everything else (orders, clients, ...) needs a logged-in user
+                        // everything else (orders, ...) needs a logged-in user
                         .anyExchange().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(rolesConverter())))

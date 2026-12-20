@@ -43,7 +43,6 @@ jobs:
           filters: |
             Auth:          ['Auth/**', '.github/workflows/ci.yml']
             Catalogue:     ['Catalogue/**', '.github/workflows/ci.yml']
-            Client:        ['Client/**', '.github/workflows/ci.yml']
             Commande:      ['Commande/**', '.github/workflows/ci.yml']
             Eureka-Server: ['Eureka-Server/**', '.github/workflows/ci.yml']
             GateWay:       ['GateWay/**', '.github/workflows/ci.yml']
