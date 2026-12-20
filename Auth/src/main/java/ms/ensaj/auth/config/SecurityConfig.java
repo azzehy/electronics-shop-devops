@@ -57,6 +57,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         // "/**" includes /liveness and /readiness: the Kubernetes probes have no token
                         .requestMatchers("/actuator/health/**", "/error").permitAll()
+                        // Prometheus has no token. This service is never published (no Service, no
+                        // Docker port), and the gateway refuses /*/actuator/** from outside.
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
                 .build();

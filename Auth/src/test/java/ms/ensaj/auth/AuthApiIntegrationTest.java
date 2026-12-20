@@ -133,6 +133,14 @@ class AuthApiIntegrationTest {
         mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
     }
 
+    // Found in the cluster: Prometheus got a 401 from this service (the only backend with its own security)
+    @Test
+    void prometheusCanScrapeTheMetricsWithoutAToken() throws Exception {
+        mvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("jvm_memory_used_bytes"));
+    }
+
     @Test
     void registerCannotCreateAnAdmin() throws Exception {
         String body = """

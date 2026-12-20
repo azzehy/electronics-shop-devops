@@ -87,6 +87,22 @@ class GatewaySecurityTest {
         assertThat(status(client.get().uri("/actuator/health"))).isEqualTo(200);
     }
 
+    /** A backend service's actuator is never reachable through the gateway, not even by an admin. */
+    @Test
+    void backendActuatorsAreNeverReachableThroughTheGateway() {
+        assertThat(status(client.get().uri("/AUTH-SERVICE/actuator/prometheus"))).isEqualTo(401);
+        assertThat(status(client.get().uri("/SERVICE-COMMANDE/actuator/env").header("Authorization", "Bearer " + userToken()))).isEqualTo(403);
+        assertThat(status(client.get().uri("/PRODUIT/actuator/prometheus").header("Authorization", "Bearer " + adminToken()))).isEqualTo(403);
+    }
+
+    /** No separate management port here (like Docker Compose): metrics stay admin-only. */
+    @Test
+    void metricsOnThePublicPortAreAdminOnly() {
+        assertThat(status(client.get().uri("/actuator/prometheus"))).isEqualTo(401);
+        assertThat(status(client.get().uri("/actuator/prometheus").header("Authorization", "Bearer " + userToken()))).isEqualTo(403);
+        assertThat(status(client.get().uri("/actuator/prometheus").header("Authorization", "Bearer " + adminToken()))).isEqualTo(200);
+    }
+
     // ---------- admin-only product management ----------
 
     @Test
