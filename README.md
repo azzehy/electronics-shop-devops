@@ -6,7 +6,7 @@
 
 This project is an **electronics e-commerce platform** (phones, PCs, accessories, etc.) implemented using a **microservices architecture** based on **Spring Boot** and an **Angular frontend**.
 
-The system is designed to be **scalable, resilient, secure, and observable**, integrating service discovery, API gateway, JWT authentication, asynchronous messaging and circuit breakers. It is built, tested and delivered with a **DevOps pipeline** (Docker, GitHub Actions, Testcontainers; see [DevOps](#devops) and the [roadmap](#devops-roadmap)).
+It integrates service discovery, an API gateway, JWT authentication, asynchronous messaging and a circuit breaker on the order flow. It is built, tested and delivered with a **DevOps pipeline** (Docker, GitHub Actions, Testcontainers; see [DevOps](#devops) and the [roadmap](#devops-roadmap)).
 
 <p align="center">
   <img
@@ -27,7 +27,7 @@ The application follows a **Spring Cloud microservices architecture** composed o
 - API Gateway as a single entry point
 - Authentication and authorization
 - Asynchronous communication using Kafka
-- Resilience mechanisms (Circuit Breaker)
+- A circuit breaker on Commande's calls to Catalogue and Produit
 - Angular frontend
 - Cloud-based storage for product images
 
@@ -73,30 +73,18 @@ The application follows a **Spring Cloud microservices architecture** composed o
 
 ---
 
-### Client Service
-- Manages customer accounts and profiles
-- Handles client-related operations
-- Reachable only through the API Gateway (JWT required)
-- Exposes REST endpoints
-
----
-
 ### Produit Service
-- Manages electronic products (phones, PCs, etc.)
-- Handles product details, pricing, and availability
-- Stores product images in **cloud storage**
-- Exposes REST APIs consumed by Catalogue and Commande services
+- Manages electronic products (name, description, price, image) in MongoDB
+- Uploads product images to **Cloudinary** and stores only their URL
+- Create / update / delete are admin-only (enforced at the gateway)
+- Commande reads the real prices from it when an order is placed
 
 ---
 
 
 ### Notification Service (Kafka-based)
-- Handles asynchronous notifications
-- Uses **Apache Kafka** for message consumption
-- Triggered by events such as:
-  - Order creation
-  - Order status changes
-- Ensures loose coupling between microservices
+- Consumes the `commande_etablie` Kafka event and emails an order confirmation to the customer
+- Commande does not wait for it: if the email fails, the order is still placed
 
 ---
 
@@ -104,10 +92,9 @@ The application follows a **Spring Cloud microservices architecture** composed o
 
 The system uses **JWT** for authentication and authorization:
 
-- Centralized identity and access management
-- Token-based security (JWT)
-- API Gateway validates access tokens
-- Role-based access control can be enforced per service
+- The Auth service issues the tokens (own implementation, no external identity provider)
+- The API Gateway validates every token and enforces the roles (USER / ADMIN)
+- The business services trust the gateway: they are not published outside the Docker network / cluster
 
 ---
 
@@ -124,10 +111,10 @@ The system uses **JWT** for authentication and authorization:
 
 The architecture implements several resilience patterns:
 
-- Circuit Breaker to prevent cascading failures
-- Gateway-level fault isolation
-- Kafka-based asynchronous processing
-- Health checks via Spring Boot Actuator
+- Circuit breaker (Resilience4j) on Commande's calls to Catalogue and Produit, with 3 s timeouts
+- All-or-nothing stock reservation, released again if saving the order fails
+- Email sending decoupled through Kafka
+- Health checks via Spring Boot Actuator (Docker health checks, Kubernetes probes)
 
 ---
 
@@ -145,17 +132,16 @@ The architecture implements several resilience patterns:
 - Communicates exclusively through the API Gateway
 - Secured with JWT authentication (login / register pages, Auth service)
 - Displays:
-  - Product catalogue
-  - Product details with images
-  - Order creation and tracking
+  - Product list with images
+  - Cart and checkout (clear messages when an item is out of stock or a service is down)
+  - Admin page: create / edit / delete products and set their stock
 
 ---
 
 ## Cloud Storage
 
-- Product images are stored in cloud object storage
-- Backend services store only image URLs
-- Improves scalability and performance
+- Product images are uploaded to Cloudinary
+- MongoDB stores only the image URL, so the database stays small
 
 ---
 
@@ -167,7 +153,6 @@ The architecture implements several resilience patterns:
 - Spring Cloud 2025.1 (Eureka, Gateway)
 - Spring Security
 - Spring Boot Actuator
-- Micrometer
 - Apache Kafka
 - Resilience4j
 
@@ -259,7 +244,7 @@ Only the frontend, the gateway, Eureka and Kafka are published on your machine. 
 
 1. Start Kafka only: `docker compose up -d kafka`
 2. Start MySQL (port 3306) and MongoDB (port 27017) locally
-3. Start, in order: Eureka-Server → Auth, Produit, Client, Catalogue, Commande, Notification → GateWay
+3. Start, in order: Eureka-Server → Auth, Produit, Catalogue, Commande, Notification → GateWay
 4. Frontend: `cd electronics-shop-frontend && npm install && npm start`
 
 Secrets are read from the `.env` file at the project root in both modes.

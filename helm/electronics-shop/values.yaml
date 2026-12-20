@@ -96,10 +96,6 @@ services:
     secretEnv:
       SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
 
-  client:
-    tag: "b0e8541"
-    port: 8088
-
   commande:
     tag: "3f26abb"
     port: 8081

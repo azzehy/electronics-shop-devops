@@ -17,10 +17,6 @@ export class ProductService {
     return this.http.get<Produit[]>(this.baseUrl);
   }
 
-  getProductById(id: string): Observable<Produit> {
-    return this.http.get<Produit>(`${this.baseUrl}/${id}`);
-  }
-
   // ----- Admin only (the Gateway rejects these for non-admin users) -----
 
   /** multipart/form-data, because the image file is uploaded with the product */

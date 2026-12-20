@@ -179,21 +179,6 @@ services:
       <<: *spring-healthcheck
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
 
-  client:
-    <<: *spring-service
-    build: ./Client
-    image: electronics-shop/client:local
-    container_name: shop-client
-    environment:
-      <<: *spring-env
-    depends_on:
-      <<: *depends-on-eureka
-      kafka:
-        condition: service_healthy
-    healthcheck:
-      <<: *spring-healthcheck
-      test: ["CMD", "wget", "-qO-", "http://localhost:8088/actuator/health"]
-
   notification:
     <<: *spring-service
     build: ./Notification
