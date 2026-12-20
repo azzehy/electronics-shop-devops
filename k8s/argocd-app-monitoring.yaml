@@ -1,0 +1,43 @@
+# Argo CD Application for the monitoring stack (Prometheus + Grafana).
+#
+# Two sources: the chart comes from the prometheus-community Helm repo (pinned version),
+# and our values file comes from THIS Git repo. So upgrading the stack or changing a setting
+# is a PR, exactly like the shop.
+#
+# Apply it once (after creating the grafana-admin Secret, see k8s/README.md):
+#   kubectl apply -f k8s/argocd-app-monitoring.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: default
+
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      # Pinned: a new chart version only arrives through a PR that changes this line.
+      targetRevision: 96.9.1
+      helm:
+        releaseName: monitoring
+        # "$values" = the root of the second source below.
+        valueFiles:
+          - $values/k8s/monitoring-values.yaml
+    - repoURL: https://github.com/azzehy/electronics-shop-devops.git
+      targetRevision: main
+      ref: values
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Required: the Prometheus Operator CRDs are bigger than the 256 KB limit of the
+      # "last-applied-configuration" annotation that client-side apply writes.
+      - ServerSideApply=true

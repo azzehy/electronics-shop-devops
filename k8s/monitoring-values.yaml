@@ -1,0 +1,131 @@
+# Values for kube-prometheus-stack (Prometheus Operator + Prometheus + Grafana + exporters),
+# trimmed for a single-node kind cluster on a laptop with ~8 GB of RAM.
+#
+# Installed by Argo CD (k8s/argocd-app-monitoring.yaml), not by the helm CLI:
+# change this file in a PR and Argo CD applies it.
+#
+#   Grafana:    http://grafana.localhost:8000      (user "admin", password from the grafana-admin Secret)
+#   Prometheus: kubectl port-forward -n monitoring svc/monitoring-prometheus 9090  ->  http://localhost:9090
+
+# Shorter object names: "monitoring-prometheus" instead of "monitoring-kube-prometheus-prometheus".
+fullnameOverride: monitoring
+
+# ---------------------------------------------------------------- Prometheus
+prometheus:
+  prometheusSpec:
+    # By default Prometheus only picks up ServiceMonitors/PodMonitors/rules carrying this Helm
+    # release's label. "false" = pick up every one in the cluster, so the shop chart can ship its
+    # own PodMonitor without knowing the monitoring release name.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeInterval: 30s
+    # Keep 3 days, at most 1.5 GB: plenty for a demo, and the disk can't fill up.
+    retention: 3d
+    retentionSize: 1500MB
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1Gi }
+    # A real disk (kind's local-path provisioner): metrics survive a pod or cluster restart.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 2Gi
+
+# ---------------------------------------------------------------- Grafana
+grafana:
+  # No password in Git: Grafana reads it from a Secret created by hand (see k8s/README.md).
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts: [grafana.localhost]
+  # Dashboards come from code (ConfigMaps picked up by the sidecar), so no disk is needed:
+  # a new pod rebuilds everything from Git.
+  persistence:
+    enabled: false
+  # Measured: Grafana peaks at ~395 Mi while it loads the dashboards. With a 400Mi limit it ran out of
+  # headroom, froze in garbage collection and was killed by the liveness probe. GOMEMLIMIT tells the
+  # Go runtime the budget, so the GC works harder BEFORE the cgroup limit instead of getting killed at it.
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 600Mi }
+  env:
+    GOMEMLIMIT: 450MiB
+  # First boot creates Grafana's database. With the whole node busy it took more than the liveness
+  # probe's patience, and the kubelet killed it mid-start (exit 137). A startup probe gives it up to
+  # 5 min; liveness only starts counting once it has answered once. Same idea as the Spring services.
+  startupProbe:
+    httpGet: { path: /healthz, port: grafana }
+    periodSeconds: 10
+    failureThreshold: 30
+  # The two sidecars (dashboards, datasources) watch ConfigMaps and reload Grafana: ~80 Mi each.
+  sidecar:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+      limits: { memory: 160Mi }
+    datasources:
+      # Alertmanager is off (below): don't add a datasource pointing at nothing.
+      alertmanager:
+        enabled: false
+  defaultDashboardsTimezone: browser
+  # "helm test" Pod: Argo CD never runs it, so it would only sit there as an unknown resource.
+  testFramework:
+    enabled: false
+
+# ---------------------------------------------------------------- Alerting
+# Off for now (no one to notify yet). Alerts still show on Prometheus's "Alerts" page.
+alertmanager:
+  enabled: false
+
+# ---------------------------------------------------------------- Control plane
+# In kind, etcd / scheduler / controller-manager / kube-proxy listen only on 127.0.0.1 inside
+# the node, so Prometheus can't reach them: their targets would be "down" forever and fire
+# false alerts. Turn the scrapes and their rules off.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+defaultRules:
+  rules:
+    etcd: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeControllerManager: false
+    kubeProxy: false
+    windows: false
+    alertmanager: false
+
+# ---------------------------------------------------------------- Operator
+prometheusOperator:
+  # The admission webhook needs a TLS certificate made by Helm hook Jobs, which don't fit
+  # Argo CD's sync model well. Without it, a broken PrometheusRule is reported by the operator
+  # instead of being rejected on apply: acceptable here.
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  resources:
+    requests: { cpu: 20m, memory: 50Mi }
+    limits: { memory: 200Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 40Mi }
+    limits: { memory: 150Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 20Mi }
+    limits: { memory: 80Mi }
