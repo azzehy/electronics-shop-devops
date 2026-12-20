@@ -3,6 +3,7 @@ package ms.ensaj.gateway;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -13,8 +14,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.util.matcher.AndServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 
 @Configuration
@@ -45,13 +50,36 @@ public class SecurityConfig {
         return new ReactiveJwtAuthenticationConverterAdapter(converter);
     }
 
+    /**
+     * Matches requests that arrived on the management port (management.server.port), which in
+     * Kubernetes only exists on the pod network: no Service or Ingress points at it.
+     * Spring Boot publishes the real ports as "local.server.port" / "local.management.port" once the
+     * servers have started. Without a separate management port (Docker Compose, IntelliJ) the
+     * management port is reported as the SAME number as the server port: that case must never match,
+     * or the public port would serve metrics without a token (a test caught exactly that).
+     */
+    private static ServerWebExchangeMatcher onManagementPort(Environment env) {
+        return exchange -> {
+            Integer managementPort = env.getProperty("local.management.port", Integer.class);
+            Integer serverPort = env.getProperty("local.server.port", Integer.class);
+            InetSocketAddress local = exchange.getRequest().getLocalAddress();
+            boolean match = managementPort != null && !managementPort.equals(serverPort)
+                    && local != null && local.getPort() == managementPort;
+            return match ? ServerWebExchangeMatcher.MatchResult.match() : ServerWebExchangeMatcher.MatchResult.notMatch();
+        };
+    }
+
     @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, Environment env) {
         // Rules are checked from top to bottom: the first one that matches wins.
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+
+                        // the backend services' actuators (metrics, env, ...) are internal: never
+                        // reachable through the gateway, whoever asks. Prometheus scrapes the pods directly.
+                        .pathMatchers("/*/actuator/**").denyAll()
 
                         // login / register are public
                         .pathMatchers(HttpMethod.POST,
@@ -71,6 +99,12 @@ public class SecurityConfig {
                         // anyone can see what is in stock; only an admin can change it
                         .pathMatchers(HttpMethod.GET, "/SERVICE-CATALOGUE/api/catalogue").permitAll()
                         .pathMatchers("/SERVICE-CATALOGUE/**").hasRole("ADMIN")
+
+                        // metrics: open to Prometheus (which has no token), but ONLY on the internal
+                        // management port. On the public port they stay admin-only (rule below).
+                        .matchers(new AndServerWebExchangeMatcher(
+                                onManagementPort(env),
+                                ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/actuator/prometheus"))).permitAll()
 
                         // health/info are public (Docker, Kubernetes, monitoring);
                         // other actuator endpoints (env, heapdump...) can leak secrets: admin only
