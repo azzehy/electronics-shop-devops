@@ -1,0 +1,28 @@
+{{- /*
+Tells Prometheus (through the Prometheus Operator) which pods to scrape: every pod of this release
+that has a port named "management". The frontend has none, so it is skipped automatically.
+Prometheus finds new pods by itself (it watches the Kubernetes API): scaling or a rolling update
+needs no change here.
+*/ -}}
+{{- if .Values.monitoring.podMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: shop
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "shop.labels" (dict "name" "shop" "root" $) | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  podMetricsEndpoints:
+    - port: management
+      path: /actuator/prometheus
+      interval: 30s
+      relabelings:
+        # Copy the pod's "app" label (auth, commande, ...) onto every series as "application",
+        # so dashboards can say "by application" instead of by pod name.
+        - sourceLabels: [__meta_kubernetes_pod_label_app]
+          targetLabel: application
+{{- end }}

@@ -59,6 +59,12 @@ controller:
 repoServer:
   resources:
     requests: { cpu: 50m, memory: 128Mi }
+  # Default: 1 s to answer. When every JVM boots at once the node's CPU is saturated, the check takes
+  # 2-3 s, and the kubelet kills a healthy repo-server (the part that reads Git).
+  livenessProbe:
+    timeoutSeconds: 5
+  readinessProbe:
+    timeoutSeconds: 5
 redis:
   resources:
     requests: { cpu: 20m, memory: 32Mi }

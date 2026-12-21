@@ -120,9 +120,11 @@ The architecture implements several resilience patterns:
 
 ## Monitoring & Observability
 
-**Today:** every service exposes `/actuator/health`, used by Docker health checks to control startup order and restart unhealthy containers. Sensitive actuator endpoints are admin-only behind the gateway.
+- Every Spring service exposes Micrometer metrics (`/actuator/prometheus`: requests, latency histograms, JVM) and health probes on an **internal management port** that no Service or Ingress exposes
+- **Prometheus** scrapes them through a `PodMonitor` shipped in the Helm chart; **Grafana** comes with the Kubernetes dashboards
+- The stack (kube-prometheus-stack) is deployed by Argo CD from this repository ([setup](k8s/README.md#monitoring))
 
-**Planned (Phase 5 of the [roadmap](#devops-roadmap)):** Prometheus + Grafana dashboards (request rate, errors, latency, JVM memory, Kafka lag), Loki for centralized logs, and alerting.
+**Planned (rest of Phase 5 of the [roadmap](#devops-roadmap)):** a dashboard for the shop, alerting, and Loki for centralized logs.
 
 ---
 
@@ -155,6 +157,7 @@ The architecture implements several resilience patterns:
 - Spring Boot Actuator
 - Apache Kafka
 - Resilience4j
+- Micrometer (Prometheus metrics)
 
 ### Frontend
 - Angular
@@ -214,7 +217,7 @@ docker compose -f docker-compose.jenkins.yml up -d jenkins    # reload Jenkins w
 - [x] **Spring Boot 4 migration**: all services on Spring Boot 4.0 / Spring Cloud 2025.1 (Spring Framework 7, Jackson 3, Testcontainers 2); no accepted Trivy risks left
 - [x] **Phase 3**: Kubernetes + Helm: local kind cluster, the whole app as one Helm chart ([`helm/electronics-shop`](helm/electronics-shop)), MySQL/MongoDB/Kafka as StatefulSets with persistent volumes, Traefik Ingress at `localhost:8000`, startup/liveness/readiness probes, non-root frontend ([how to run it](k8s/README.md))
 - [x] **Phase 4**: GitOps with Argo CD: the cluster follows `main` (auto-sync, prune, self-heal); deploying is merging a PR, rolling back is reverting one ([setup](k8s/README.md))
-- [ ] **Phase 5**: Observability (Prometheus, Grafana, Loki, alerting)
+- [ ] **Phase 5** (in progress): Observability: Prometheus and Grafana done; shop dashboard, alerting and Loki next
 - [ ] **Phase 6**: Cloud infrastructure with Terraform
 
 ---

@@ -18,6 +18,16 @@ sharedConfig:
   EUREKA_INSTANCE_PREFERIPADDRESS: "true"   # register the pod IP in Eureka, not the pod hostname
   SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
 
+# Every Spring service serves /actuator/* (health probes + Prometheus metrics) on this SEPARATE port.
+# No Service or Ingress points at it, so it is only reachable on the pod network: Prometheus and the
+# kubelet (probes) can call it, the outside world can't. Services with "metrics: false" don't get it.
+managementPort: 9000
+
+# Prometheus scraping: a PodMonitor (a Prometheus Operator object) listing the pods to scrape.
+# Needs the monitoring stack (k8s/argocd-app-monitoring.yaml), which installs the PodMonitor CRD.
+monitoring:
+  podMonitor: true
+
 # Used by every service that doesn't set its own.
 defaults:
   resources:
@@ -26,24 +36,24 @@ defaults:
       memory: 256Mi
     limits:
       memory: 512Mi   # no CPU limit: it would throttle the JVM at startup
-  # Spring Boot health groups (enabled automatically on Kubernetes). They must be public: no token.
+  # Spring Boot health groups (enabled automatically on Kubernetes), on the management port.
   probes:
     startupProbe:     # "finished booting?" up to 5 min (60 x 5 s): all the JVMs start at the same time
       httpGet:
         path: /actuator/health/liveness
-        port: http
+        port: management
       periodSeconds: 5
       failureThreshold: 60
     livenessProbe:    # "stuck?" -> restart. Doesn't check the databases: a restart wouldn't repair them
       httpGet:
         path: /actuator/health/liveness
-        port: http
+        port: management
       periodSeconds: 10
       timeoutSeconds: 3
     readinessProbe:   # "can serve now?" -> otherwise removed from Service endpoints, no restart
       httpGet:
         path: /actuator/health/readiness
-        port: http
+        port: management
       periodSeconds: 5
       timeoutSeconds: 3
   containerSecurityContext:
@@ -54,26 +64,26 @@ defaults:
 # One entry = one Deployment (+ a Service if service: true). The key is the name of the Deployment,
 # of the image, and of the "app" label.
 # Fields: tag (required, QUOTED: a SHA like 4208761 is all digits and YAML would read a number),
-#   port, service, servicePort, replicas, enabled, sharedConfig (default true),
+#   port, service, servicePort, replicas, enabled, sharedConfig (default true), metrics (default true),
 #   env (plain values), secretEnv / optionalSecretEnv (ENV_VAR: key in the Secret),
 #   resources / probes / podSecurityContext (replace the defaults entirely).
 # Only Eureka, the gateway and the frontend have a Service: the other apps are found through Eureka (pod IP).
 services:
   eureka:
-    tag: "b0e8541"
+    tag: "f573c8a"
     port: 8761
     service: true
     sharedConfig: false   # it IS the registry: it needs no Eureka URL and no Kafka
 
   gateway:
-    tag: "db60690"
+    tag: "f573c8a"
     port: 8888
     service: true
     secretEnv:
       JWT_SECRET: JWT_SECRET   # verifies the tokens
 
   auth:
-    tag: "4208761"
+    tag: "f573c8a"
     port: 8095
     env:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/authDB?createDatabaseIfNotExist=true
@@ -87,7 +97,7 @@ services:
       ADMIN_NAME: ADMIN_NAME
 
   catalogue:
-    tag: "db60690"
+    tag: "f573c8a"
     port: 8082
     env:
       SERVER_PORT: "8082"
@@ -97,7 +107,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
 
   commande:
-    tag: "3f26abb"
+    tag: "f573c8a"
     port: 8081
     env:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/service-commande?createDatabaseIfNotExist=true
@@ -106,14 +116,14 @@ services:
       SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
 
   notification:
-    tag: "b0e8541"
+    tag: "f573c8a"
     port: 9081
     secretEnv:
       MAIL_USERNAME: MAIL_USERNAME
       MAIL_PASSWORD: MAIL_PASSWORD
 
   produit:
-    tag: "3f26abb"
+    tag: "f573c8a"
     port: 8090
     env:
       SPRING_MONGODB_HOST: mongo
@@ -133,6 +143,7 @@ services:
     service: true
     servicePort: 80
     sharedConfig: false
+    metrics: false      # nginx: no Spring actuator, so no management port and nothing to scrape
     podSecurityContext: # the image's user "nginx" is uid 101; runAsNonRoot needs a NUMERIC user to check
       runAsNonRoot: true
       runAsUser: 101
