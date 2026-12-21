@@ -11,13 +11,15 @@ This folder holds what the cluster needs **before** the chart.
 | `traefik-values.yaml` | Settings of the Ingress controller (Traefik's Helm chart) |
 | `argocd-values.yaml` | Settings of Argo CD (its Helm chart), UI at `argocd.localhost:8000` |
 | `argocd-app-shop.yaml` | The Argo CD Application: "keep `helm/electronics-shop` from `main` deployed" |
+| `monitoring-values.yaml` | Settings of kube-prometheus-stack (Prometheus, Grafana, exporters), trimmed for kind |
+| `argocd-app-monitoring.yaml` | The Argo CD Application for the monitoring stack (pinned chart + our values from Git) |
 
 The shop is deployed by **Argo CD (GitOps)**: it watches `main` and applies the chart itself.
 You do not run `helm upgrade` for the shop any more: you merge a pull request.
 
 ## From zero (Git Bash, project root)
 
-Requirements: Docker, kind, kubectl, Helm. About 5 GB of RAM for the cluster.
+Requirements: Docker, kind, kubectl, Helm. About 6-7 GB of RAM for the cluster (shop + Argo CD + monitoring).
 
 ```bash
 kind create cluster --config k8s/kind-config.yaml
@@ -32,6 +34,14 @@ helm repo add argo https://argoproj.github.io/argo-helm
 helm upgrade --install argocd argo/argo-cd --version 10.20.12 \
   --namespace argocd --create-namespace -f k8s/argocd-values.yaml
 
+# Monitoring (Prometheus + Grafana) goes BEFORE the shop: it installs the PodMonitor CRD, and Argo CD
+# refuses to sync the shop chart while that object type is unknown. A random Grafana password, then the Argo CD Application
+kubectl create namespace monitoring
+kubectl create secret generic grafana-admin -n monitoring \
+  --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 18)"
+kubectl apply -f k8s/argocd-app-monitoring.yaml
+kubectl get crd podmonitors.monitoring.coreos.com   # repeat until it exists (about a minute)
+
 kubectl apply -f k8s/argocd-app-shop.yaml   # Argo CD deploys the chart from main
 kubectl get pods -n electronics-shop -w      # 1-3 minutes for the Spring services
 ```
@@ -42,6 +52,21 @@ user `admin`, password below).
 ```bash
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 ```
+
+## Monitoring
+
+| What | Where |
+|---|---|
+| Grafana | **http://grafana.localhost:8000**, user `admin`, password: `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d; echo` |
+| Prometheus | `kubectl port-forward -n monitoring svc/monitoring-prometheus 9090` then http://localhost:9090 (*Status → Targets* shows what is scraped) |
+
+How the shop is scraped:
+- Every Spring service serves `/actuator/prometheus` (Micrometer) on a separate **management port, 9000**.
+  No Service or Ingress points at it, so only the pod network (Prometheus, the kubelet's probes) can reach it.
+- The chart's **PodMonitor** (`helm/electronics-shop/templates/podmonitor.yaml`) tells the Prometheus
+  Operator "scrape port `management` of every shop pod". New pods are found automatically.
+- On the gateway, Spring Security also covers the management port: `/actuator/prometheus` is open
+  there only, and stays admin-only on the public port 8888.
 
 ## Day to day
 
