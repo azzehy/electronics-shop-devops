@@ -4,6 +4,7 @@ Inside "range", "." is the current service, so the chart's root values are reach
 */ -}}
 {{- range $name, $svc := .Values.services }}
 {{- if dig "enabled" true $svc }}
+{{- $metrics := dig "metrics" true $svc }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -40,13 +41,21 @@ spec:
           ports:
             - name: http
               containerPort: {{ required (printf "services.%s.port is required" $name) $svc.port }}
+            {{- if $metrics }}
+            - name: management   # actuator: probes + /actuator/prometheus (not exposed by any Service)
+              containerPort: {{ $.Values.managementPort }}
+            {{- end }}
           {{- if dig "sharedConfig" true $svc }}
           envFrom:
             - configMapRef:
                 name: shop-config
           {{- end }}
-          {{- if or $svc.env $svc.secretEnv $svc.optionalSecretEnv }}
+          {{- if or $svc.env $svc.secretEnv $svc.optionalSecretEnv $metrics }}
           env:
+            {{- if $metrics }}
+            - name: MANAGEMENT_SERVER_PORT   # Spring Boot moves all of /actuator/* to this port
+              value: {{ $.Values.managementPort | quote }}
+            {{- end }}
             {{- range $key, $value := $svc.env }}
             - name: {{ $key }}
               value: {{ $value | quote }}
