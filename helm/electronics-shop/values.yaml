@@ -184,6 +184,8 @@ ingress:
 mysql:
   enabled: true
   image: mysql:8.4
+  # Internal statistics for tuning queries: measured at 234 MB of RAM for an 8 MB database.
+  args: ["--performance-schema=OFF"]
   storage: 2Gi
   resources:
     requests:
@@ -207,7 +209,7 @@ mongo:
 kafka:
   enabled: true
   image: apache/kafka:3.8.0
-  heapOpts: "-Xms256m -Xmx384m"
+  heapOpts: "-Xms128m -Xmx256m"
   storage: 2Gi
   resources:
     requests:

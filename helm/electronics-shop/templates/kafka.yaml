@@ -89,11 +89,11 @@ spec:
             tcpSocket:
               port: broker
             periodSeconds: 10
+          # Not kafka-broker-api-versions.sh: every Kafka script starts a whole JVM, here every 15 s forever.
           readinessProbe:
-            exec:
-              command: ["sh", "-c", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
-            periodSeconds: 15
-            timeoutSeconds: 10
+            tcpSocket:
+              port: broker
+            periodSeconds: 10
   volumeClaimTemplates:
     - metadata:
         name: data

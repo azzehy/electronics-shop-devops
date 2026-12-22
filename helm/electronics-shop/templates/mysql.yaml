@@ -40,6 +40,10 @@ spec:
       containers:
         - name: mysql
           image: {{ .Values.mysql.image }}
+          {{- with .Values.mysql.args }}
+          args:   # added to "mysqld" by the image's entrypoint
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: mysql
               containerPort: 3306
