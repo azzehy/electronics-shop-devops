@@ -17,6 +17,10 @@ sharedConfig:
   EUREKA_URL: http://eureka:8761/eureka
   EUREKA_INSTANCE_PREFERIPADDRESS: "true"   # register the pod IP in Eureka, not the pod hostname
   SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  # Heartbeat every 10 s (default 30): services come back sooner in the list after a restart of Eureka,
+  # and a pod that crashed leaves it sooner.
+  EUREKA_INSTANCE_LEASERENEWALINTERVALINSECONDS: "10"
+  EUREKA_INSTANCE_LEASEEXPIRATIONDURATIONINSECONDS: "30"
 
 # Every Spring service serves /actuator/* (health probes + Prometheus metrics) on this SEPARATE port.
 # No Service or Ingress points at it, so it is only reachable on the pod network: Prometheus and the
@@ -32,6 +36,9 @@ monitoring:
 
 # Used by every service that doesn't set its own.
 defaults:
+  # A pod that must stop keeps answering this long first. The gateway refreshes its list of pods every 5 s,
+  # so by the time the old pod stops, the new one is already known.
+  preStopSeconds: 10
   resources:
     requests:
       cpu: 100m
@@ -68,16 +75,20 @@ defaults:
 # Fields: tag (required, QUOTED: a SHA like 4208761 is all digits and YAML would read a number),
 #   port, service, servicePort, replicas, enabled, sharedConfig (default true), metrics (default true),
 #   env (plain values), secretEnv / optionalSecretEnv (ENV_VAR: key in the Secret),
-#   resources / probes / podSecurityContext (replace the defaults entirely).
+#   resources / probes / podSecurityContext (replace the defaults entirely),
+#   syncWave: order of deployment. A rolling update runs the old and the new pod together; all the
+#     services at once would need ~1.5 GB more than this node has, so Argo CD updates them one by one.
 # Only Eureka, the gateway and the frontend have a Service: the other apps are found through Eureka (pod IP).
 services:
   eureka:
+    syncWave: 1
     tag: "f573c8a"
     port: 8761
     service: true
     sharedConfig: false   # it IS the registry: it needs no Eureka URL and no Kafka
 
   gateway:
+    syncWave: 7
     tag: "f573c8a"
     port: 8888
     service: true
@@ -90,6 +101,7 @@ services:
       JWT_SECRET: JWT_SECRET   # verifies the tokens
 
   auth:
+    syncWave: 2
     tag: "f573c8a"
     port: 8095
     env:
@@ -104,6 +116,7 @@ services:
       ADMIN_NAME: ADMIN_NAME
 
   catalogue:
+    syncWave: 3
     tag: "f573c8a"
     port: 8082
     env:
@@ -114,6 +127,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
 
   commande:
+    syncWave: 5
     tag: "f573c8a"
     port: 8081
     env:
@@ -123,6 +137,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: DB_PASSWORD
 
   notification:
+    syncWave: 6
     tag: "f573c8a"
     port: 9081
     secretEnv:
@@ -130,6 +145,7 @@ services:
       MAIL_PASSWORD: MAIL_PASSWORD
 
   produit:
+    syncWave: 4
     tag: "f573c8a"
     port: 8090
     env:
@@ -141,6 +157,7 @@ services:
 
   # nginx: Angular files + proxy of /api/ to the gateway (see electronics-shop-frontend/nginx.conf)
   frontend:
+    syncWave: 8
     tag: "3f26abb"
     # Two copies: a pod dying or a rolling update never takes the page down.
     # nginx uses ~5 Mi, so the second copy costs almost nothing.
@@ -166,11 +183,13 @@ services:
           path: /health
           port: http
         periodSeconds: 10
+        timeoutSeconds: 5   # the default (1 s) restarted healthy pods whenever the node was busy
       readinessProbe:
         httpGet:
           path: /health
           port: http
         periodSeconds: 5
+        timeoutSeconds: 3
 
 # Single entry point: http://<host>/ -> frontend (which proxies /api/ to the gateway).
 # Needs an Ingress controller in the cluster (Traefik, k8s/traefik-values.yaml).

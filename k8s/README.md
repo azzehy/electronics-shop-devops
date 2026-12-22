@@ -92,7 +92,9 @@ kind delete cluster --name electronics-shop      # remove everything
 ```
 
 - **Deploy a new image:** change its `tag` in `helm/electronics-shop/values.yaml`, open a PR, merge.
-  Argo CD sees the new commit within 60 s and rolls it out.
+  Argo CD sees the new commit within 60 s and rolls it out, one service at a time (`syncWave` in `values.yaml`).
+  Users don't notice: the old pod keeps answering for 10 s after the new one is ready, and the gateway retries
+  requests that could not connect.
 - **Roll back:** revert the commit (PR again). Git history *is* the deployment history.
 - **Manual `kubectl` changes are undone** within seconds (self-heal). To experiment by hand,
   first switch auto-sync off in the Argo CD UI.
