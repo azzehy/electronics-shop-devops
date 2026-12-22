@@ -39,6 +39,7 @@ helm upgrade --install argocd argo/argo-cd --version 10.20.12 \
 kubectl create namespace monitoring
 kubectl create secret generic grafana-admin -n monitoring \
   --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 18)"
+bash k8s/create-alerting-secret.sh           # DISCORD_WEBHOOK_URL from .env; Alertmanager can't start without it
 kubectl apply -f k8s/argocd-app-monitoring.yaml
 kubectl get crd podmonitors.monitoring.coreos.com   # repeat until it exists (about a minute)
 
@@ -67,6 +68,12 @@ How the shop is scraped:
   Operator "scrape port `management` of every shop pod". New pods are found automatically.
 - The **Electronics Shop** dashboard is a file in the chart (`helm/electronics-shop/dashboards/shop.json`). To change it:
   edit it in Grafana, export the JSON, replace the file, open a PR. Edits made only in the UI are lost.
+- **Alerts:** the rules are in `helm/electronics-shop/alerts/shop.rules.yaml`; Alertmanager sends the shop's
+  warnings and criticals to Discord, and everything else stays in Grafana (*Alerting*). Test the rules without a cluster:
+  ```bash
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)/helm/electronics-shop/alerts:/alerts:ro" --entrypoint /bin/promtool \
+    quay.io/prometheus/prometheus:v3.17.0-distroless test rules /alerts/tests/shop.test.yaml
+  ```
 - On the gateway, Spring Security also covers the management port: `/actuator/prometheus` is open
   there only, and stays admin-only on the public port 8888.
 

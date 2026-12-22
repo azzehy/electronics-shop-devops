@@ -1,0 +1,15 @@
+{{- /*
+The alert rules (alerts/shop.rules.yaml) as a PrometheusRule: the operator loads them into Prometheus.
+.Files.Get copies the file as is: its {{ $labels.x }} belong to Prometheus, not to Helm.
+*/ -}}
+{{- if .Values.monitoring.alerts }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: shop
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "shop.labels" (dict "name" "alerts" "root" $) | nindent 4 }}
+spec:
+{{ .Files.Get "alerts/shop.rules.yaml" | indent 2 }}
+{{- end }}

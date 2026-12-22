@@ -28,6 +28,7 @@ managementPort: 9000
 monitoring:
   podMonitor: true
   dashboards: true   # dashboards/*.json, loaded by Grafana's sidecar
+  alerts: true       # alerts/shop.rules.yaml, loaded by Prometheus
 
 # Used by every service that doesn't set its own.
 defaults:

@@ -1,0 +1,76 @@
+# Alert rules of the shop, in the plain Prometheus format, so promtool can test them:
+#   see alerts/tests/shop.test.yaml. The chart wraps this file in a PrometheusRule object.
+#
+# Two rules of thumb: alert on what customers feel (errors, slowness), and every alert must be
+# something a person can act on. "for" = how long it must stay true: a short blip wakes nobody.
+groups:
+  - name: electronics-shop
+    rules:
+      - alert: ShopServiceDown
+        # Desired state, not scraping: a pod that is gone has no "up" metric left to be 0.
+        # label_replace gives Deployments and StatefulSets (databases, Kafka) the same "service" label.
+        expr: |
+          label_replace(kube_deployment_status_replicas_available{namespace="electronics-shop"}, "service", "$1", "deployment", "(.*)") == 0
+          or
+          label_replace(kube_statefulset_status_replicas_ready{namespace="electronics-shop"}, "service", "$1", "statefulset", "(.*)") == 0
+        for: 3m   # a normal JVM start takes 1-2 min
+        labels:
+          severity: critical
+          namespace: electronics-shop
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "No ready pod for 3 minutes. Look at: kubectl describe pod -n electronics-shop -l app={{ $labels.service }}"
+
+      - alert: ShopHighErrorRate
+        # Measured at the gateway: an unreachable backend can't report its own errors.
+        # The second part needs at least 3 requests a minute: 1 error out of 1 request is not an outage.
+        expr: |
+          sum(rate(http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri!~"/actuator.*",status=~"5.."}[2m]))
+            / sum(rate(http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri!~"/actuator.*"}[2m])) > 0.05
+          and
+          sum(rate(http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri!~"/actuator.*"}[2m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          namespace: electronics-shop
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of requests fail"
+          description: "Customers get 5xx errors. The panel 'Gateway errors by route' shows which service."
+
+      - alert: ShopSlowResponses
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="electronics-shop",application="gateway",uri!~"/actuator.*"}[5m]))) > 2
+          and
+          sum(rate(http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri!~"/actuator.*"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          namespace: electronics-shop
+        annotations:
+          summary: "The shop is slow (p95 {{ $value | humanizeDuration }})"
+          description: "1 request in 20 takes longer than this. Compare 'p95 response time by service' to find the slow one."
+
+      - alert: ShopCircuitBreakerOpen
+        # The breaker goes half-open again after 5 s, but Prometheus looks every 30 s:
+        # max_over_time catches it if ANY recent look saw it open.
+        expr: |
+          max by (name) (max_over_time(resilience4j_circuitbreaker_state{namespace="electronics-shop",application="commande",state="open"}[2m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+          namespace: electronics-shop
+        annotations:
+          summary: "Orders are blocked: circuit breaker '{{ $labels.name }}' is open"
+          description: "Commande stopped calling {{ $labels.name }} after repeated failures and answers 503."
+
+      - alert: ShopMemoryNearLimit
+        expr: |
+          max by (container) (container_memory_working_set_bytes{namespace="electronics-shop",container!=""})
+            / max by (container) (kube_pod_container_resource_limits{namespace="electronics-shop",resource="memory"}) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+          namespace: electronics-shop
+        annotations:
+          summary: "{{ $labels.container }} uses {{ $value | humanizePercentage }} of its memory limit"
+          description: "At 100% the kernel kills it (OOMKilled). Raise the limit, or look for a leak in 'JVM heap used'."

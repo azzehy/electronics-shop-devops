@@ -1,0 +1,117 @@
+# Unit tests of the alert rules: fake metrics in, expected alerts out. No cluster needed.
+#   Command: see "Alerts" in k8s/README.md
+# Series notation: '0+3x10' = start at 0, add 3, ten times. '1x5' = 1, repeated.
+rule_files: [../shop.rules.yaml]
+evaluation_interval: 30s
+
+tests:
+  - name: a service without a ready pod fires after 3 minutes, not before
+    interval: 30s
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="electronics-shop",deployment="commande"}'
+        values: '1x3 0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="electronics-shop",deployment="auth"}'
+        values: '1x23'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="electronics-shop",statefulset="mysql"}'
+        values: '1x3 0x20'
+      # another namespace: not ours
+      - series: 'kube_deployment_status_replicas_available{namespace="other",deployment="x"}'
+        values: '0x23'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ShopServiceDown",alertstate="firing"}) or vector(0)
+        eval_time: 4m
+        exp_samples: [{ labels: '{}', value: 0 }]
+      - expr: count by (service) (ALERTS{alertname="ShopServiceDown",alertstate="firing"})
+        eval_time: 6m
+        exp_samples:
+          - { labels: '{service="commande"}', value: 1 }
+          - { labels: '{service="mysql"}', value: 1 }
+
+  - name: 25% errors fires
+    interval: 30s
+    input_series:
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="UNKNOWN",status="200"}'
+        values: '0+15x20'
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="UNKNOWN",status="500"}'
+        values: '0+5x20'
+    alert_rule_test:
+      - alertname: ShopHighErrorRate
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: electronics-shop }
+            exp_annotations:
+              summary: "25% of requests fail"
+              description: "Customers get 5xx errors. The panel 'Gateway errors by route' shows which service."
+
+  - name: refused orders (409) and failing health checks are not server errors
+    interval: 30s
+    input_series:
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="UNKNOWN",status="409"}'
+        values: '0+15x20'
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="/actuator/health/{*path}",status="503"}'
+        values: '0+15x20'
+    alert_rule_test:
+      - { alertname: ShopHighErrorRate, eval_time: 5m, exp_alerts: [] }
+
+  - name: one failed request at night is not an outage
+    interval: 30s
+    input_series:
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="UNKNOWN",status="500"}'
+        values: '0x5 1x15'
+    alert_rule_test:
+      - { alertname: ShopHighErrorRate, eval_time: 4m, exp_alerts: [] }
+
+  - name: slow answers fire, fast ones do not
+    interval: 30s
+    input_series:
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="UNKNOWN",status="200"}'
+        values: '0+10x40'
+      - series: 'http_server_requests_seconds_bucket{namespace="electronics-shop",application="gateway",uri="UNKNOWN",le="1"}'
+        values: '0x40'
+      - series: 'http_server_requests_seconds_bucket{namespace="electronics-shop",application="gateway",uri="UNKNOWN",le="5"}'
+        values: '0+10x40'
+      - series: 'http_server_requests_seconds_bucket{namespace="electronics-shop",application="gateway",uri="UNKNOWN",le="+Inf"}'
+        values: '0+10x40'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ShopSlowResponses",alertstate="firing"})
+        eval_time: 15m
+        exp_samples: [{ labels: '{}', value: 1 }]
+  - name: fast answers stay quiet
+    interval: 30s
+    input_series:
+      - series: 'http_server_requests_seconds_count{namespace="electronics-shop",application="gateway",uri="UNKNOWN",status="200"}'
+        values: '0+10x40'
+      - series: 'http_server_requests_seconds_bucket{namespace="electronics-shop",application="gateway",uri="UNKNOWN",le="1"}'
+        values: '0+10x40'
+      - series: 'http_server_requests_seconds_bucket{namespace="electronics-shop",application="gateway",uri="UNKNOWN",le="+Inf"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - { alertname: ShopSlowResponses, eval_time: 15m, exp_alerts: [] }
+
+  - name: a breaker that flips between open and half-open still fires
+    interval: 30s
+    input_series:
+      - series: 'resilience4j_circuitbreaker_state{namespace="electronics-shop",application="commande",name="catalogue",state="open"}'
+        values: '0 0 1 0 1 0 1 0 1 0 1'
+      - series: 'resilience4j_circuitbreaker_state{namespace="electronics-shop",application="commande",name="produit",state="open"}'
+        values: '0x10'
+    promql_expr_test:
+      - expr: count by (name) (ALERTS{alertname="ShopCircuitBreakerOpen",alertstate="firing"})
+        eval_time: 5m
+        exp_samples: [{ labels: '{name="catalogue"}', value: 1 }]
+
+  - name: memory above 90% for 10 minutes fires, 80% does not
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{namespace="electronics-shop",container="auth"}'
+        values: '95x20'
+      - series: 'container_memory_working_set_bytes{namespace="electronics-shop",container="kafka"}'
+        values: '80x20'
+      - series: 'kube_pod_container_resource_limits{namespace="electronics-shop",container="auth",resource="memory"}'
+        values: '100x20'
+      - series: 'kube_pod_container_resource_limits{namespace="electronics-shop",container="kafka",resource="memory"}'
+        values: '100x20'
+    promql_expr_test:
+      - expr: count by (container) (ALERTS{alertname="ShopMemoryNearLimit",alertstate="firing"})
+        eval_time: 15m
+        exp_samples: [{ labels: '{container="auth"}', value: 1 }]
