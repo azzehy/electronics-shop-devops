@@ -112,6 +112,10 @@ class CommandeFlowTest {
                 () -> "http://localhost:" + catalogue.getAddress().getPort());
         registry.add("spring.cloud.discovery.client.simple.instances.produit[0].uri",
                 () -> "http://localhost:" + catalogue.getAddress().getPort());
+        // A second instance that is gone, as during a rolling update (nothing listens on port 1):
+        // every test here also proves that Commande moves on to the instance that answers.
+        registry.add("spring.cloud.discovery.client.simple.instances.service-catalogue[1].uri", () -> "http://localhost:1");
+        registry.add("spring.cloud.discovery.client.simple.instances.produit[1].uri", () -> "http://localhost:1");
     }
 
     @MockitoBean
