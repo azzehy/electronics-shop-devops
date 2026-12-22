@@ -122,9 +122,10 @@ The architecture implements several resilience patterns:
 
 - Every Spring service exposes Micrometer metrics (`/actuator/prometheus`: requests, latency histograms, JVM) and health probes on an **internal management port** that no Service or Ingress exposes
 - **Prometheus** scrapes them through a `PodMonitor` shipped in the Helm chart; **Grafana** comes with the Kubernetes dashboards
+- An **Electronics Shop dashboard** kept as code in the Helm chart ([shop.json](helm/electronics-shop/dashboards/shop.json)): traffic, errors and p95 latency per service, orders by result, memory, circuit breakers
 - The stack (kube-prometheus-stack) is deployed by Argo CD from this repository ([setup](k8s/README.md#monitoring))
 
-**Planned (rest of Phase 5 of the [roadmap](#devops-roadmap)):** a dashboard for the shop, alerting, and Loki for centralized logs.
+**Planned (rest of Phase 5 of the [roadmap](#devops-roadmap)):** alerting, and Loki for centralized logs.
 
 ---
 
@@ -217,7 +218,7 @@ docker compose -f docker-compose.jenkins.yml up -d jenkins    # reload Jenkins w
 - [x] **Spring Boot 4 migration**: all services on Spring Boot 4.0 / Spring Cloud 2025.1 (Spring Framework 7, Jackson 3, Testcontainers 2); no accepted Trivy risks left
 - [x] **Phase 3**: Kubernetes + Helm: local kind cluster, the whole app as one Helm chart ([`helm/electronics-shop`](helm/electronics-shop)), MySQL/MongoDB/Kafka as StatefulSets with persistent volumes, Traefik Ingress at `localhost:8000`, startup/liveness/readiness probes, non-root frontend ([how to run it](k8s/README.md))
 - [x] **Phase 4**: GitOps with Argo CD: the cluster follows `main` (auto-sync, prune, self-heal); deploying is merging a PR, rolling back is reverting one ([setup](k8s/README.md))
-- [ ] **Phase 5** (in progress): Observability: Prometheus and Grafana done; shop dashboard, alerting and Loki next
+- [ ] **Phase 5** (in progress): Observability: Prometheus, Grafana and the shop dashboard done; alerting and Loki next
 - [ ] **Phase 6**: Cloud infrastructure with Terraform
 
 ---
