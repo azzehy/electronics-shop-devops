@@ -1,0 +1,37 @@
+# Argo CD Application for the logs: Loki (stores) + Alloy (collects), next to Prometheus and Grafana.
+# Same idea as argocd-app-monitoring.yaml: pinned charts, our values from Git.
+#
+# Apply it once:  kubectl apply -f k8s/argocd-app-logging.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: logging
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: loki
+      targetRevision: 22.6.0
+      helm:
+        releaseName: loki
+        valueFiles: [$values/k8s/loki-values.yaml]
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.17.0
+      helm:
+        releaseName: alloy
+        valueFiles: [$values/k8s/alloy-values.yaml]
+    - repoURL: https://github.com/azzehy/electronics-shop-devops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

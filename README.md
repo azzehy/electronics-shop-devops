@@ -126,7 +126,7 @@ The architecture implements several resilience patterns:
 - **Alertmanager** posts to Discord when a service is down, requests fail, answers are slow, a circuit breaker opens or memory runs out. The [alert rules](helm/electronics-shop/alerts/shop.rules.yaml) have unit tests (`promtool`)
 - The stack (kube-prometheus-stack) is deployed by Argo CD from this repository ([setup](k8s/README.md#monitoring))
 
-**Planned (rest of Phase 5 of the [roadmap](#devops-roadmap)):** Loki for centralized logs.
+- **Loki** stores the logs of every service for 3 days and **Grafana Alloy** collects them: one place to search, next to the metrics. Login tokens are masked before storage
 
 ---
 
@@ -219,7 +219,7 @@ docker compose -f docker-compose.jenkins.yml up -d jenkins    # reload Jenkins w
 - [x] **Spring Boot 4 migration**: all services on Spring Boot 4.0 / Spring Cloud 2025.1 (Spring Framework 7, Jackson 3, Testcontainers 2); no accepted Trivy risks left
 - [x] **Phase 3**: Kubernetes + Helm: local kind cluster, the whole app as one Helm chart ([`helm/electronics-shop`](helm/electronics-shop)), MySQL/MongoDB/Kafka as StatefulSets with persistent volumes, Traefik Ingress at `localhost:8000`, startup/liveness/readiness probes, non-root frontend ([how to run it](k8s/README.md))
 - [x] **Phase 4**: GitOps with Argo CD: the cluster follows `main` (auto-sync, prune, self-heal); deploying is merging a PR, rolling back is reverting one ([setup](k8s/README.md))
-- [ ] **Phase 5** (in progress): Observability: Prometheus, Grafana, the shop dashboard and Discord alerts done; Loki next
+- [x] **Phase 5**: Observability: Prometheus, Grafana, the shop dashboard, Discord alerts and centralized logs (Loki)
 - [ ] **Phase 6**: Cloud infrastructure with Terraform
 
 ---

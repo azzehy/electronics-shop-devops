@@ -66,6 +66,21 @@ grafana:
     httpGet: { path: /healthz, port: grafana }
     periodSeconds: 10
     failureThreshold: 30
+  # Stop the old pod, then start the new one. The default (RollingUpdate) runs two Grafanas for a while:
+  # +300 MB, enough to make this node thrash. A minute without dashboards is the cheaper choice.
+  deploymentStrategy:
+    type: Recreate
+  # The logs (k8s/argocd-app-logging.yaml). The dashboards refer to it by this uid.
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring:3100
+  # Data sources are read only at startup (see sidecar below), and a changed ConfigMap doesn't restart
+  # a pod. Raise this number when you change them: the pod template changes, so Grafana restarts.
+  podAnnotations:
+    datasources-version: "2"
   # Grafana's metrics about itself: 8,000 series nobody looks at.
   serviceMonitor:
     enabled: false
