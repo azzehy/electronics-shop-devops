@@ -81,6 +81,11 @@ services:
     tag: "f573c8a"
     port: 8888
     service: true
+    env:
+      # application.properties sets these to TRACE/DEBUG, which prints every request header, including
+      # "Authorization: Bearer <token>": whoever reads the logs could act as that user.
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD_GATEWAY: INFO
+      LOGGING_LEVEL_REACTOR_NETTY_HTTP_CLIENT: INFO
     secretEnv:
       JWT_SECRET: JWT_SECRET   # verifies the tokens
 
