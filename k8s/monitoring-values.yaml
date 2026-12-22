@@ -71,19 +71,57 @@ grafana:
     resources:
       requests: { cpu: 10m, memory: 64Mi }
       limits: { memory: 160Mi }
-    datasources:
-      # Alertmanager is off (below): don't add a datasource pointing at nothing.
-      alertmanager:
-        enabled: false
   defaultDashboardsTimezone: browser
   # "helm test" Pod: Argo CD never runs it, so it would only sit there as an unknown resource.
   testFramework:
     enabled: false
 
 # ---------------------------------------------------------------- Alerting
-# Off for now (no one to notify yet). Alerts still show on Prometheus's "Alerts" page.
+# Prometheus decides WHEN something is wrong (rules in helm/electronics-shop/alerts).
+# Alertmanager decides WHO hears about it: it groups, silences, and sends to Discord.
 alertmanager:
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    # Mounts the Secret at /etc/alertmanager/secrets/alertmanager-discord/
+    # (created by k8s/create-alerting-secret.sh, never in Git).
+    secrets: [alertmanager-discord]
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 100Mi }
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      # Default: visible in Grafana, sent to nobody. Only the shop's alerts go to Discord:
+      # a channel full of cluster noise is a channel nobody reads.
+      receiver: "null"
+      group_by: [alertname]
+      group_wait: 30s        # wait for related alerts, send them as ONE message
+      group_interval: 5m
+      repeat_interval: 4h    # still broken? remind every 4 h, not every minute
+      routes:
+        - receiver: discord
+          matchers:
+            - namespace = "electronics-shop"
+            - severity =~ "warning|critical"
+    inhibit_rules:
+      # A service that is down also makes the shop slow and opens breakers: while there is a
+      # critical alert, hold back the warnings that are only its consequences.
+      - source_matchers: [ 'severity = "critical"' ]
+        target_matchers: [ 'severity = "warning"' ]
+        equal: [namespace]
+    receivers:
+      - name: "null"
+      - name: discord
+        discord_configs:
+          - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
+            send_resolved: true
+            title: '{{ if eq .Status "firing" }}🔴 FIRING{{ else }}✅ RESOLVED{{ end }}: {{ .CommonLabels.alertname }}'
+            message: |-
+              {{ range .Alerts }}**{{ .Annotations.summary }}** ({{ .Labels.severity }})
+              {{ .Annotations.description }}
+              {{ end }}
+              [Open the dashboard](http://grafana.localhost:8000/d/electronics-shop)
 
 # ---------------------------------------------------------------- Control plane
 # In kind, etcd / scheduler / controller-manager / kube-proxy listen only on 127.0.0.1 inside
@@ -105,7 +143,6 @@ defaultRules:
     kubeControllerManager: false
     kubeProxy: false
     windows: false
-    alertmanager: false
 
 # ---------------------------------------------------------------- Operator
 prometheusOperator:
