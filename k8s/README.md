@@ -13,6 +13,8 @@ This folder holds what the cluster needs **before** the chart.
 | `argocd-app-shop.yaml` | The Argo CD Application: "keep `helm/electronics-shop` from `main` deployed" |
 | `monitoring-values.yaml` | Settings of kube-prometheus-stack (Prometheus, Grafana, exporters), trimmed for kind |
 | `argocd-app-monitoring.yaml` | The Argo CD Application for the monitoring stack (pinned chart + our values from Git) |
+| `loki-values.yaml`, `alloy-values.yaml` | Settings of Loki (stores the logs, 3 days) and Alloy (collects them), trimmed for kind |
+| `argocd-app-logging.yaml` | The Argo CD Application for both |
 
 The shop is deployed by **Argo CD (GitOps)**: it watches `main` and applies the chart itself.
 You do not run `helm upgrade` for the shop any more: you merge a pull request.
@@ -42,6 +44,7 @@ kubectl create secret generic grafana-admin -n monitoring \
 bash k8s/create-alerting-secret.sh           # DISCORD_WEBHOOK_URL from .env; Alertmanager can't start without it
 kubectl apply -f k8s/argocd-app-monitoring.yaml
 kubectl get crd podmonitors.monitoring.coreos.com   # repeat until it exists (about a minute)
+kubectl apply -f k8s/argocd-app-logging.yaml       # Loki + Alloy: the logs
 
 kubectl apply -f k8s/argocd-app-shop.yaml   # Argo CD deploys the chart from main
 kubectl get pods -n electronics-shop -w      # 1-3 minutes for the Spring services
@@ -68,6 +71,9 @@ How the shop is scraped:
   Operator "scrape port `management` of every shop pod". New pods are found automatically.
 - The **Electronics Shop** dashboard is a file in the chart (`helm/electronics-shop/dashboards/shop.json`). To change it:
   edit it in Grafana, export the JSON, replace the file, open a PR. Edits made only in the UI are lost.
+- **Logs:** Alloy reads every shop pod's log files, keeps each Java stack trace as one entry, masks login tokens and
+  sends the lines to Loki. The dashboard shows errors and warnings; for everything, use *Explore → Loki*:
+  `{app="gateway"}`, `{app=~".+", level="ERROR"}`, `{app="commande"} |= "timeout"`.
 - **Alerts:** the rules are in `helm/electronics-shop/alerts/shop.rules.yaml`; Alertmanager sends the shop's
   warnings and criticals to Discord, and everything else stays in Grafana (*Alerting*). Test the rules without a cluster:
   ```bash
