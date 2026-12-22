@@ -20,6 +20,15 @@ nodes:
         nodeRegistration:
           kubeletExtraArgs:
             node-labels: "ingress-ready=true"
+      # The API server is a Go program: by default its memory may double (GOGC=100) before the garbage
+      # collector runs. Measured: ~470 MB really used, ~950 MB taken. 50 = collect sooner: less RAM, a bit
+      # more CPU. Only read when the cluster is created.
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraEnvs:
+            - name: GOGC
+              value: "50"
     # Forward PC ports into the node's 80/443, so the ingress controller (added later) can serve
     # the shop at http://localhost:8000, like a real load balancer would.
     # 8000/8443 rather than 80/443: port 80 is already used on this PC (Apache httpd).
