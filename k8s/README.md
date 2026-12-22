@@ -65,6 +65,8 @@ How the shop is scraped:
   No Service or Ingress points at it, so only the pod network (Prometheus, the kubelet's probes) can reach it.
 - The chart's **PodMonitor** (`helm/electronics-shop/templates/podmonitor.yaml`) tells the Prometheus
   Operator "scrape port `management` of every shop pod". New pods are found automatically.
+- The **Electronics Shop** dashboard is a file in the chart (`helm/electronics-shop/dashboards/shop.json`). To change it:
+  edit it in Grafana, export the JSON, replace the file, open a PR. Edits made only in the UI are lost.
 - On the gateway, Spring Security also covers the management port: `/actuator/prometheus` is open
   there only, and stays admin-only on the public port 8888.
 
