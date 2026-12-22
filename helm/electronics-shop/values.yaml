@@ -82,27 +82,22 @@ defaults:
 services:
   eureka:
     syncWave: 1
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 8761
     service: true
     sharedConfig: false   # it IS the registry: it needs no Eureka URL and no Kafka
 
   gateway:
     syncWave: 7
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 8888
     service: true
-    env:
-      # application.properties sets these to TRACE/DEBUG, which prints every request header, including
-      # "Authorization: Bearer <token>": whoever reads the logs could act as that user.
-      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD_GATEWAY: INFO
-      LOGGING_LEVEL_REACTOR_NETTY_HTTP_CLIENT: INFO
     secretEnv:
       JWT_SECRET: JWT_SECRET   # verifies the tokens
 
   auth:
     syncWave: 2
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 8095
     env:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/authDB?createDatabaseIfNotExist=true
@@ -117,7 +112,7 @@ services:
 
   catalogue:
     syncWave: 3
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 8082
     env:
       SERVER_PORT: "8082"
@@ -128,7 +123,7 @@ services:
 
   commande:
     syncWave: 5
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 8081
     env:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/service-commande?createDatabaseIfNotExist=true
@@ -138,7 +133,7 @@ services:
 
   notification:
     syncWave: 6
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 9081
     secretEnv:
       MAIL_USERNAME: MAIL_USERNAME
@@ -146,7 +141,7 @@ services:
 
   produit:
     syncWave: 4
-    tag: "f573c8a"
+    tag: "e63a9b6"
     port: 8090
     env:
       SPRING_MONGODB_HOST: mongo
