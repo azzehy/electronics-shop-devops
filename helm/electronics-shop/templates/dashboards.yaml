@@ -1,0 +1,22 @@
+{{- /*
+Grafana dashboards as code: one ConfigMap per file in dashboards/. Grafana's sidecar watches every
+namespace for the label grafana_dashboard: "1" and loads what it finds, without a restart.
+.Files.Get copies the JSON as is: its {{application}} legends belong to Grafana, not to Helm.
+To change a dashboard: edit it in the Grafana UI, export the JSON, replace the file, open a PR.
+*/ -}}
+{{- if .Values.monitoring.dashboards }}
+{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-{{ base $path | trimSuffix ".json" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "shop.labels" (dict "name" "dashboard" "root" $) | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  {{ base $path }}: |-
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}

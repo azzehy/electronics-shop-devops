@@ -27,6 +27,7 @@ managementPort: 9000
 # Needs the monitoring stack (k8s/argocd-app-monitoring.yaml), which installs the PodMonitor CRD.
 monitoring:
   podMonitor: true
+  dashboards: true   # dashboards/*.json, loaded by Grafana's sidecar
 
 # Used by every service that doesn't set its own.
 defaults:
