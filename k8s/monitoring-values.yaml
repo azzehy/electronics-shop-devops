@@ -66,8 +66,15 @@ grafana:
     httpGet: { path: /healthz, port: grafana }
     periodSeconds: 10
     failureThreshold: 30
-  # The two sidecars (dashboards, datasources) watch ConfigMaps and reload Grafana: ~80 Mi each.
+  # Grafana's metrics about itself: 8,000 series nobody looks at.
+  serviceMonitor:
+    enabled: false
+  # The dashboards sidecar watches ConfigMaps and reloads Grafana: ~80 Mi. The datasources almost never
+  # change, so they are loaded once at startup (init container) instead of keeping a second watcher.
   sidecar:
+    datasources:
+      initDatasources: true
+      watchMethod: LIST    # read once and exit; the default (WATCH) never ends, and Grafana never starts
     resources:
       requests: { cpu: 10m, memory: 64Mi }
       limits: { memory: 160Mi }
@@ -129,6 +136,10 @@ alertmanager:
 # false alerts. Turn the scrapes and their rules off.
 kubeEtcd:
   enabled: false
+# The API server can be scraped, but it was more than half of all the series in Prometheus (37,000 of
+# 68,000) and none of our dashboards or alerts uses them. Too expensive for a laptop.
+kubeApiServer:
+  enabled: false
 kubeScheduler:
   enabled: false
 kubeControllerManager:
@@ -136,7 +147,13 @@ kubeControllerManager:
 kubeProxy:
   enabled: false
 defaultRules:
+  disabled:
+    KubeAPIDown: true      # fires when the API server metrics are ABSENT: now always the case
   rules:
+    kubeApiserverAvailability: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
     etcd: false
     kubeSchedulerAlerting: false
     kubeSchedulerRecording: false
