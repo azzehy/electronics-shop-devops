@@ -7,3 +7,8 @@ output "public_subnets" {
   description = "Address range of the subnet in each zone."
   value       = { for zone, subnet in aws_subnet.public : zone => subnet.cidr_block }
 }
+
+output "connect_kubectl" {
+  description = "Command that connects kubectl to the cluster."
+  value       = "aws eks update-kubeconfig --name ${aws_eks_cluster.main.name} --region ${var.region} --alias aws-shop"
+}
