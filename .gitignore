@@ -23,3 +23,11 @@ node_modules/
 !electronics-shop-frontend/.vscode/
 .DS_Store
 Thumbs.db
+
+# ---- Terraform: state and variables can hold secrets ----
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.tfvars.example
