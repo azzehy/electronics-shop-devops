@@ -185,7 +185,8 @@ Runs on every push and pull request to `main`:
 2. **Test** each changed service in parallel (`mvn verify`): integration tests run against real MySQL / MongoDB started by **Testcontainers**
 3. **Build** the Angular frontend
 4. **Scan** the full Git history for leaked secrets (**Gitleaks**)
-5. **CI result**: one summary check, required by branch protection before merging
+5. **Check the infrastructure code**: Terraform (`fmt`, `validate`, Trivy security scan), Helm lint, ShellCheck; no AWS login needed
+6. **CI result**: one summary check, required by branch protection before merging
 
 ### Delivery pipeline (Jenkins)
 Runs on `main` ([Jenkinsfile](Jenkinsfile)); Jenkins itself is configured as code ([jenkins/casc.yaml](jenkins/casc.yaml)):
@@ -194,7 +195,7 @@ Runs on `main` ([Jenkinsfile](Jenkinsfile)); Jenkins itself is configured as cod
 2. **Test** with JaCoCo coverage, two parallel lanes
 3. **SonarQube** analysis per service + **quality gate** (the build stops if it fails)
 4. **Build** the Docker images, tagged with the commit SHA
-5. **Trivy** scan: any fixable CRITICAL vulnerability fails the build (a risk can only be accepted with a reason and an expiry date in [.trivyignore.yaml](.trivyignore.yaml); currently none)
+5. **Trivy** scan: any fixable CRITICAL vulnerability fails the build (a risk can only be accepted with a reason and an expiry date in [.trivyignore.yaml](.trivyignore.yaml); currently no vulnerability accepted)
 6. **Push** to GitHub Container Registry, only if every previous check passed
 
 Run the tooling locally:

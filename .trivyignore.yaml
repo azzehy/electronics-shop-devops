@@ -1,8 +1,11 @@
-# Vulnerabilities temporarily accepted in the Trivy scan (Jenkins "Trivy scan" stage).
+# Findings temporarily accepted in the Trivy scans:
+#   - vulnerabilities: in the Docker images (Jenkins "Trivy scan" stage)
+#   - misconfigurations: in the Terraform code (GitHub Actions "Check infrastructure code" job)
 #
-# Rule: only ignore a vulnerability when there is NO fixed version we can use yet,
-# always explain why, and always set an expiry date. After "expired_at" the
-# vulnerability fails the pipeline again, so the decision must be reviewed.
+# Rule: only ignore a vulnerability when there is NO fixed version we can use yet, and a
+# misconfiguration when it is a deliberate choice, limited to one file (paths).
+# Always explain why, and always set an expiry date. After "expired_at" the finding
+# fails the pipeline again, so the decision must be reviewed.
 #
 # Example entry:
 #   - id: CVE-YYYY-NNNNN
@@ -10,6 +13,21 @@
 #     expired_at: YYYY-MM-DD
 #
 # History: 3 Spring Framework 6.2 CVEs (fix only in Spring 7) were accepted here until all
-# services were migrated to Spring Boot 4. Since that migration, nothing is accepted.
+# services were migrated to Spring Boot 4. Since that migration, no vulnerability is accepted.
 
 vulnerabilities: []
+
+# Paths are relative to the scanned folder (terraform/).
+misconfigurations:
+  - id: AWS-0040 # public access to the Kubernetes API
+    paths: ["cluster/eks.tf"]
+    statement: "Open to one address only (admin_cidrs). A private API needs a VPN, too much for a cluster that lives a few hours."
+    expired_at: 2027-06-30
+  - id: AWS-0039 # Kubernetes secrets not encrypted with our own key
+    paths: ["cluster/eks.tf"]
+    statement: "EKS already encrypts them with a key owned by AWS. Our own KMS key would add a cost and no protection needed here."
+    expired_at: 2027-06-30
+  - id: AWS-0132 # state bucket not encrypted with our own key
+    paths: ["foundations/state-bucket.tf"]
+    statement: "Encrypted with the S3 key (AES256), private and versioned. One user, so no need for a separate key policy."
+    expired_at: 2027-06-30

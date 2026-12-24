@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by up.sh, down.sh and check-billing.sh (not run on its own).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."        # project root, wherever the script is called from
