@@ -1,0 +1,24 @@
+# Traefik on AWS. The only settings that differ from the laptop: how requests come in.
+#   kind: port 80 of the node itself (k8s/traefik-values.yaml)
+#   AWS:  a real load balancer, which EKS creates when it sees a Service of type LoadBalancer
+#
+# up.sh adds loadBalancerSourceRanges: only your own address may connect. The site is plain HTTP
+# (no domain, so no certificate), so it must not be open to the internet.
+service:
+  annotations:
+    # Network Load Balancer: the current generation. Without this line EKS creates a "classic" one.
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+  spec:
+    type: LoadBalancer
+
+ports:
+  websecure:
+    expose:
+      default: false    # no certificate yet: don't open 443
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
