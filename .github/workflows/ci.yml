@@ -1,6 +1,6 @@
 # Continuous Integration: fast checks on every push and pull request.
-# Builds and tests only the services that changed, scans for leaked secrets,
-# and builds the Angular frontend. (Image build + push + deploy is Jenkins' job.)
+# Builds and tests only the services that changed, scans for leaked secrets, builds the
+# Angular frontend, and checks the infrastructure code (Terraform, Helm, scripts). (Image build + push + deploy is Jenkins' job.)
 name: CI
 
 on:
@@ -33,6 +33,7 @@ jobs:
     outputs:
       backend: ${{ steps.lists.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@v7
 
@@ -49,11 +50,12 @@ jobs:
             Notification:  ['Notification/**', '.github/workflows/ci.yml']
             Produit:       ['Produit/**', '.github/workflows/ci.yml']
             frontend:      ['electronics-shop-frontend/**', '.github/workflows/ci.yml']
+            infra:         ['terraform/**', 'helm/**', '**/*.sh', '.trivyignore.yaml', '.github/workflows/ci.yml']
 
-      # "changes" is a JSON list like ["Auth","frontend"]; keep only the Java services
+      # "changes" is a JSON list like ["Auth","frontend","infra"]; keep only the Java services
       - name: Build the list of backend services to test
         id: lists
-        run: echo "backend=$(echo '${{ steps.filter.outputs.changes }}' | jq -c 'map(select(. != "frontend"))')" >> "$GITHUB_OUTPUT"
+        run: echo "backend=$(echo '${{ steps.filter.outputs.changes }}' | jq -c '. - ["frontend", "infra"]')" >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------
   # 2. Build + test each changed Spring Boot service, in parallel
@@ -161,14 +163,62 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ---------------------------------------------------------------
-  # 5. One summary check for branch protection.
+  # 5. Check the infrastructure code: Terraform, Helm chart, shell scripts.
+  #    Nothing here logs in to AWS, so a pull request can never create or change anything there.
+  # ---------------------------------------------------------------
+  infra:
+    name: Check infrastructure code
+    needs: changes
+    if: ${{ needs.changes.outputs.infra == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Same version as the Jenkinsfile. The digest (sha256) can't be moved to another image, a tag can.
+      TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugins   # download the AWS provider once, not per folder
+    steps:
+      - uses: actions/checkout@v7
+
+      # ShellCheck and Helm are already installed on GitHub's Ubuntu runners
+      - name: Shell scripts (ShellCheck)
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+
+      - name: Helm chart (lint)
+        run: helm lint helm/electronics-shop
+
+      # Accepted findings are in .trivyignore.yaml, with a reason and an expiry date
+      - name: Terraform security (Trivy)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" \
+            config --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml terraform
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+
+      - name: Terraform format
+        run: terraform fmt -check -recursive -diff terraform
+
+      # -backend=false: don't connect to the S3 state, so no AWS login is needed
+      # -lockfile=readonly: use exactly the provider recorded in Git
+      - name: Terraform validate
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for folder in terraform/foundations terraform/cluster; do
+            echo "== $folder"
+            terraform -chdir="$folder" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$folder" validate
+          done
+
+  # ---------------------------------------------------------------
+  # 6. One summary check for branch protection.
   #    The jobs above are dynamic ("Test Auth" only exists if Auth changed),
   #    so GitHub cannot require them by name. It requires this one instead.
   # ---------------------------------------------------------------
   ci-result:
     name: CI result
     if: always()                # run even when some jobs failed or were skipped
-    needs: [changes, backend, frontend, secrets-scan]
+    needs: [changes, backend, frontend, secrets-scan, infra]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any job failed or was cancelled
