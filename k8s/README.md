@@ -15,6 +15,7 @@ This folder holds what the cluster needs **before** the chart.
 | `argocd-app-monitoring.yaml` | The Argo CD Application for the monitoring stack (pinned chart + our values from Git) |
 | `loki-values.yaml`, `alloy-values.yaml` | Settings of Loki (stores the logs, 3 days) and Alloy (collects them), trimmed for kind |
 | `argocd-app-logging.yaml` | The Argo CD Application for both |
+| `aws/` | The same cluster content on AWS (EKS): `up.sh`, `down.sh`, `check-billing.sh`. See [`terraform/`](../terraform/README.md) |
 
 The shop is deployed by **Argo CD (GitOps)**: it watches `main` and applies the chart itself.
 You do not run `helm upgrade` for the shop any more: you merge a pull request.

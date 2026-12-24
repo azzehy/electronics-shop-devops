@@ -32,10 +32,25 @@ terraform -chdir=terraform/cluster init "-backend-config=bucket=$bucket"
 terraform -chdir=terraform/cluster apply
 ```
 
-Then connect `kubectl` with the command that Terraform prints (`connect_kubectl`).
+## 3. The shop
 
-**Destroy it after use**: it is billed by the hour, used or not.
+One script installs Traefik (with a load balancer), Argo CD, monitoring, logs and the shop. It uses the same charts
+and the same Argo CD Applications as the laptop, and reads the secrets from `.env`. In Git Bash:
 
-```powershell
-terraform -chdir=terraform/cluster destroy
+```bash
+bash k8s/aws/up.sh
 ```
+
+Everything is reachable from your own address only: the site is plain HTTP, so it must not be open to the internet.
+
+## 4. Remove everything
+
+It is billed by the hour, used or not. In Git Bash:
+
+```bash
+bash k8s/aws/down.sh            # asks for a confirmation before terraform destroy
+bash k8s/aws/check-billing.sh   # lists what is still billed: must be empty
+```
+
+Don't run `terraform destroy` alone while the shop is installed. The load balancer and the database disks were created
+by Kubernetes, so Terraform doesn't know them: the first would block the destroy, the others would stay and be billed.

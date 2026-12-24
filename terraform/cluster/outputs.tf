@@ -12,3 +12,9 @@ output "connect_kubectl" {
   description = "Command that connects kubectl to the cluster."
   value       = "aws eks update-kubeconfig --name ${aws_eks_cluster.main.name} --region ${var.region} --alias aws-shop"
 }
+
+output "admin_cidrs" {
+  description = "Addresses allowed to connect. Read by k8s/aws/up.sh for the load balancer."
+  value       = var.admin_cidrs
+  sensitive   = true # hidden in the logs: it is a home address on the internet
+}
