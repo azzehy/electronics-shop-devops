@@ -8,6 +8,8 @@ This project is an **electronics e-commerce platform** (phones, PCs, accessories
 
 It integrates service discovery, an API gateway, JWT authentication, asynchronous messaging and a circuit breaker on the order flow. It is built, tested and delivered with a **DevOps pipeline** (Docker, GitHub Actions, Testcontainers; see [DevOps](#devops) and the [roadmap](#devops-roadmap)).
 
+**[Watch the demo](#demo-video)** (under 6 minutes): the shop running on AWS, and the pipeline that delivers it.
+
 <p align="center">
   <img
     width="100%"
@@ -267,6 +269,14 @@ Only the frontend, the gateway, Eureka and Kafka are published on your machine. 
 4. Frontend: `cd electronics-shop-frontend && npm install && npm start`
 
 Secrets are read from the `.env` file at the project root in both modes.
+
+---
+
+## Demo Video
+
+From no servers to a running shop on AWS, then back to zero (5 min 44 s, captions, no sound): Terraform creates the cluster, Argo CD installs the shop, a customer places an order, Jenkins and SonarQube check the code, Grafana shows the traffic, and one script removes everything.
+
+https://github.com/user-attachments/assets/f7cff014-e503-4774-8651-89966082b14d
 
 ---
 
