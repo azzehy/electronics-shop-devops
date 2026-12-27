@@ -22,7 +22,6 @@ updates:
     directories:
       - /Auth
       - /Catalogue
-      - /Client
       - /Commande
       - /Eureka-Server
       - /GateWay
