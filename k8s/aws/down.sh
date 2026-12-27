@@ -22,6 +22,13 @@ if cluster_exists; then
   done <<<"$balancers"
 
   step "3/4 Remove the databases and their disks (their data is lost)"
+  # Prometheus and Alertmanager wait for their operator before they disappear (a "finalizer"). Deleting the
+  # namespace can kill the operator first, and then they wait forever: release them ourselves.
+  kinds=prometheuses.monitoring.coreos.com,alertmanagers.monitoring.coreos.com
+  for object in $(kubectl get "$kinds" -n monitoring -o name 2>/dev/null || true); do
+    kubectl delete "$object" -n monitoring --wait=false
+    kubectl patch "$object" -n monitoring --type=merge -p '{"metadata":{"finalizers":null}}' || true
+  done
   kubectl delete namespace electronics-shop monitoring --ignore-not-found --timeout=300s
   for _ in $(seq 60); do
     disks="$(kubectl get pv -o name)" || die "the cluster stopped answering. Nothing was destroyed: run this script again"
